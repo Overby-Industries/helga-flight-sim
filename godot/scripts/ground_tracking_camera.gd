@@ -15,7 +15,7 @@ extends Camera3D
 @export var target_path: NodePath
 @export var assumed_target_span_m: float = 14.0 ## Helga's rough overall length/span, for the apparent-size estimate
 @export var desired_screen_fraction: float = 0.15 ## how much of the vertical FOV the target should occupy
-@export var min_fov_deg: float = 0.8 ## extreme telephoto, for tracking at high altitude/orbit
+@export var min_fov_deg: float = 1.0 ## extreme telephoto, for tracking at high altitude/orbit (Godot's lower limit)
 @export var max_fov_deg: float = 60.0
 @export var zoom_speed: float = 1.5 ## how fast FOV eases toward the desired value, per second
 

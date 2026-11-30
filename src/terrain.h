@@ -14,22 +14,10 @@
 // A fixed-size grid of square chunks (see grid_radius/chunk_size) is kept
 // centered on a follow target (the aircraft) in whole-chunk steps: each
 // physics frame checks which chunk cell the target is in, and if that
-// cell changed, resyncs the grid around the new center -- but only
-// chunk *slots* whose assigned world cell actually changed get rebuilt
-// (each Chunk remembers its own current cell), rather than the previous
-// full-grid rebuild on every crossing. This is both a perf win (a full
-// 9x9 regenerate on every ~800m of travel was wasted work -- a chunk's
-// height data can't change once its cell is fixed, the noise field is
-// deterministic) and removes a real hazard: rebuilding a chunk replaces
-// its StaticBody3D's CollisionShape3D.shape with a fresh
-// Ref<ConcavePolygonShape3D>, and anything resting on that exact chunk
-// loses ground contact for the tick the physics server takes to
-// register the new shape. A full-grid rebuild did this to the chunk the
-// aircraft was *currently standing on* too. This wasn't confirmed to be
-// the cause of a real ground-clipping issue found this same session
-// (see aircraft_control.gd's ground-recovery safety net for what that
-// turned out to trace to), but it's a real gap in its own right and
-// worth having closed regardless.
+// cell changed, resyncs the grid around the new center. Chunk slots are
+// indexed by cell modulo the grid span, so only the chunks entering view
+// are re-meshed (a chunk's height data can't change once its cell is
+// fixed -- the noise field is deterministic).
 //
 // Height comes from a single FastNoiseLite field sampled in *world*
 // space (not chunk-local), so adjacent chunks' shared edge vertices
@@ -49,10 +37,20 @@
 // additional work" note), and skipping regeneration work up there is a
 // real perf win during ascent/orbit/reentry.
 //
-// Each chunk gets its own StaticBody3D + CollisionShape3D built straight
-// from the visual mesh via Mesh::create_trimesh_shape(), so collision
-// always matches what's rendered exactly, with no separate heightmap-
-// sampling/scaling code path to keep in sync.
+// Collision for the whole grid is ONE ConcavePolygonShape3D, built from
+// the same height samples as the visual chunks. It used to be one body
+// per chunk, and rolling wheels snagged on the seams between those
+// separate trimeshes: about a third of seam crossings in testing threw
+// the nose up or down at up to 70 deg/s. Within a single mesh the
+// physics engine ignores flat internal edges, and no crossing jolted.
+// This collision also covers the runway, so main.tscn's flat "Ground"
+// plane is visual only.
+//
+// Floating origin: the scene is periodically re-centred on the aircraft
+// (see godot/scripts/floating_origin.gd) to keep single-precision
+// positions accurate over long high-speed flights. shift_origin() keeps
+// every height sample tied to its true world position; get_height_at()
+// takes scene coordinates.
 
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/fast_noise_lite.hpp>
@@ -73,8 +71,7 @@ class HelgaTerrain : public Node3D {
 private:
     struct Chunk {
         MeshInstance3D *mesh_instance = nullptr;
-        StaticBody3D *body = nullptr;
-        CollisionShape3D *collision = nullptr;
+        std::vector<float> heights; // (subdivisions + 1)^2 samples, row by row
         Vector2i cell;
         bool has_cell = false;
     };
@@ -88,6 +85,14 @@ private:
     std::vector<Chunk> chunks;
     Vector2i center_cell = Vector2i(0, 0);
     bool grid_built = false;
+
+    StaticBody3D *ground_body = nullptr;
+    CollisionShape3D *ground_collision = nullptr;
+
+    // True world position = scene position + this offset. Doubles, so it
+    // stays exact however far the aircraft has travelled.
+    double origin_offset_x = 0.0;
+    double origin_offset_z = 0.0;
 
     int grid_radius = 4;               // chunks out from center in each direction
     double chunk_size = 800.0;         // meters per chunk edge
@@ -105,8 +110,10 @@ private:
     double hide_above_altitude_m = 30000.0;
 
     double height_at(double world_x, double world_z) const;
+    Vector3 scene_position_of_cell(const Vector2i &cell) const;
     void build_chunk(Chunk &chunk, const Vector2i &cell);
     void rebuild_grid();
+    void rebuild_collision();
 
 protected:
     static void _bind_methods();
@@ -139,7 +146,10 @@ public:
     // Exposed for test harnesses / debug tooling -- not used by any
     // gameplay system (see the FSM-altitude note above, this is
     // deliberately never fed back into physics/FSM).
-    double get_height_at(double world_x, double world_z) const { return height_at(world_x, world_z); }
+    double get_height_at(double scene_x, double scene_z) const { return height_at(scene_x + origin_offset_x, scene_z + origin_offset_z); }
+
+    // Everything in the scene has just moved by p_shift (horizontal only).
+    void shift_origin(const Vector3 &p_shift);
 };
 
 }

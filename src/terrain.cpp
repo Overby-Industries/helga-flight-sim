@@ -8,6 +8,7 @@
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/core/memory.hpp>
 #include <godot_cpp/variant/color.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <cmath>
@@ -54,6 +55,12 @@ double HelgaTerrain::height_at(double world_x, double world_z) const {
     return raw * height_amplitude * blend;
 }
 
+Vector3 HelgaTerrain::scene_position_of_cell(const Vector2i &cell) const {
+    return Vector3(
+        static_cast<real_t>(static_cast<double>(cell.x) * chunk_size - origin_offset_x), 0.0,
+        static_cast<real_t>(static_cast<double>(cell.y) * chunk_size - origin_offset_z));
+}
+
 void HelgaTerrain::build_chunk(Chunk &chunk, const Vector2i &cell) {
     double origin_x = static_cast<double>(cell.x) * chunk_size;
     double origin_z = static_cast<double>(cell.y) * chunk_size;
@@ -64,11 +71,13 @@ void HelgaTerrain::build_chunk(Chunk &chunk, const Vector2i &cell) {
     st.instantiate();
     st->begin(Mesh::PRIMITIVE_TRIANGLES);
 
+    chunk.heights.resize(static_cast<size_t>(stride * stride));
     for (int j = 0; j < stride; ++j) {
         for (int i = 0; i < stride; ++i) {
             double wx = origin_x + static_cast<double>(i) * step;
             double wz = origin_z + static_cast<double>(j) * step;
             double h = height_at(wx, wz);
+            chunk.heights[static_cast<size_t>(j * stride + i)] = static_cast<float>(h);
             st->set_color(color_for_height(h));
             st->add_vertex(Vector3(static_cast<real_t>(i) * static_cast<real_t>(step),
                                     static_cast<real_t>(h),
@@ -98,31 +107,18 @@ void HelgaTerrain::build_chunk(Chunk &chunk, const Vector2i &cell) {
     Ref<ArrayMesh> mesh = st->commit();
 
     chunk.mesh_instance->set_mesh(mesh);
-    chunk.mesh_instance->set_position(Vector3(static_cast<real_t>(origin_x), 0.0, static_cast<real_t>(origin_z)));
-    chunk.body->set_position(Vector3(static_cast<real_t>(origin_x), 0.0, static_cast<real_t>(origin_z)));
-
-    Ref<ConcavePolygonShape3D> trimesh_shape = mesh->create_trimesh_shape();
-    // The physics engine treats a concave trimesh as single-sided by
-    // default (collidable only from the winding's front face). Terrain
-    // should stop the aircraft from any approach angle -- a botched
-    // landing or an odd attitude near a hillside shouldn't clip through
-    // from the "back" -- so this is enabled explicitly rather than
-    // relying on getting triangle winding exactly right.
-    trimesh_shape->set_backface_collision_enabled(true);
-    chunk.collision->set_shape(trimesh_shape);
+    chunk.mesh_instance->set_position(scene_position_of_cell(cell));
 }
 
 void HelgaTerrain::rebuild_grid() {
     int span = grid_radius * 2 + 1;
+    auto wrap = [span](int v) { return ((v % span) + span) % span; };
     for (int j = 0; j < span; ++j) {
         for (int i = 0; i < span; ++i) {
             Vector2i cell = center_cell + Vector2i(i - grid_radius, j - grid_radius);
-            Chunk &chunk = chunks[static_cast<size_t>(j * span + i)];
-            // Skip chunks whose assigned cell hasn't moved -- their
-            // height data can't have changed (the noise field is
-            // deterministic), and re-assigning an identical shape would
-            // still drop anything resting on it for a tick. See the
-            // class comment in terrain.h.
+            // A cell keeps the same slot while it stays in view, so only
+            // cells entering the grid are re-meshed.
+            Chunk &chunk = chunks[static_cast<size_t>(wrap(cell.y) * span + wrap(cell.x))];
             if (chunk.has_cell && chunk.cell == cell) {
                 continue;
             }
@@ -130,6 +126,65 @@ void HelgaTerrain::rebuild_grid() {
             chunk.cell = cell;
             chunk.has_cell = true;
         }
+    }
+    rebuild_collision();
+}
+
+void HelgaTerrain::rebuild_collision() {
+    double step = chunk_size / static_cast<double>(subdivisions);
+    int stride = subdivisions + 1;
+
+    PackedVector3Array faces;
+    faces.resize(static_cast<int64_t>(chunks.size()) * subdivisions * subdivisions * 6);
+    int64_t out = 0;
+    for (const Chunk &chunk : chunks) {
+        // Positions relative to the center cell. Worked out in doubles so
+        // neighbouring chunks produce bit-identical shared vertices, which
+        // is what lets the physics engine treat their shared edge as
+        // internal.
+        double base_x = static_cast<double>(chunk.cell.x - center_cell.x) * chunk_size;
+        double base_z = static_cast<double>(chunk.cell.y - center_cell.y) * chunk_size;
+        auto vertex = [&](int i, int j) {
+            return Vector3(static_cast<real_t>(base_x + static_cast<double>(i) * step),
+                           static_cast<real_t>(chunk.heights[static_cast<size_t>(j * stride + i)]),
+                           static_cast<real_t>(base_z + static_cast<double>(j) * step));
+        };
+        for (int j = 0; j < subdivisions; ++j) {
+            for (int i = 0; i < subdivisions; ++i) {
+                faces.set(out++, vertex(i, j));
+                faces.set(out++, vertex(i, j + 1));
+                faces.set(out++, vertex(i + 1, j));
+                faces.set(out++, vertex(i + 1, j));
+                faces.set(out++, vertex(i, j + 1));
+                faces.set(out++, vertex(i + 1, j + 1));
+            }
+        }
+    }
+
+    Ref<ConcavePolygonShape3D> shape;
+    shape.instantiate();
+    shape->set_faces(faces);
+    // The physics engine treats a concave trimesh as single-sided by
+    // default (collidable only from the winding's front face). Terrain
+    // should stop the aircraft from any approach angle -- a botched
+    // landing or an odd attitude near a hillside shouldn't clip through
+    // from the "back" -- so this is enabled explicitly rather than
+    // relying on getting triangle winding exactly right.
+    shape->set_backface_collision_enabled(true);
+    ground_body->set_position(scene_position_of_cell(center_cell));
+    ground_collision->set_shape(shape);
+}
+
+void HelgaTerrain::shift_origin(const Vector3 &p_shift) {
+    origin_offset_x -= static_cast<double>(p_shift.x);
+    origin_offset_z -= static_cast<double>(p_shift.z);
+    for (auto &chunk : chunks) {
+        if (chunk.has_cell) {
+            chunk.mesh_instance->set_position(scene_position_of_cell(chunk.cell));
+        }
+    }
+    if (grid_built) {
+        ground_body->set_position(scene_position_of_cell(center_cell));
     }
 }
 
@@ -159,12 +214,12 @@ void HelgaTerrain::_ready() {
         chunk.mesh_instance = memnew(MeshInstance3D);
         add_child(chunk.mesh_instance);
         chunk.mesh_instance->set_material_override(material);
-
-        chunk.body = memnew(StaticBody3D);
-        add_child(chunk.body);
-        chunk.collision = memnew(CollisionShape3D);
-        chunk.body->add_child(chunk.collision);
     }
+
+    ground_body = memnew(StaticBody3D);
+    add_child(ground_body);
+    ground_collision = memnew(CollisionShape3D);
+    ground_body->add_child(ground_collision);
 
     grid_built = false;
 }
@@ -183,8 +238,8 @@ void HelgaTerrain::_physics_process(double p_delta) {
     }
 
     Vector2i new_center(
-        static_cast<int32_t>(std::floor(static_cast<double>(target_pos.x) / chunk_size)),
-        static_cast<int32_t>(std::floor(static_cast<double>(target_pos.z) / chunk_size)));
+        static_cast<int32_t>(std::floor((static_cast<double>(target_pos.x) + origin_offset_x) / chunk_size)),
+        static_cast<int32_t>(std::floor((static_cast<double>(target_pos.z) + origin_offset_z) / chunk_size)));
 
     if (!grid_built || new_center != center_cell) {
         center_cell = new_center;
@@ -210,7 +265,8 @@ void HelgaTerrain::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_flatten_blend_m", "value"), &HelgaTerrain::set_flatten_blend_m);
     ClassDB::bind_method(D_METHOD("get_hide_above_altitude_m"), &HelgaTerrain::get_hide_above_altitude_m);
     ClassDB::bind_method(D_METHOD("set_hide_above_altitude_m", "value"), &HelgaTerrain::set_hide_above_altitude_m);
-    ClassDB::bind_method(D_METHOD("get_height_at", "world_x", "world_z"), &HelgaTerrain::get_height_at);
+    ClassDB::bind_method(D_METHOD("get_height_at", "scene_x", "scene_z"), &HelgaTerrain::get_height_at);
+    ClassDB::bind_method(D_METHOD("shift_origin", "shift"), &HelgaTerrain::shift_origin);
 
     ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "follow_target_path"), "set_follow_target_path", "get_follow_target_path");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "grid_radius"), "set_grid_radius", "get_grid_radius");

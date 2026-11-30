@@ -178,6 +178,64 @@ simplified guessing game:
   on the real geometry is also a source of real Cl/Cd/stall data to
   replace `HelgaAeroSurface`'s currently-estimated tuning constants.
 
+## Propulsion units, landing gear and windscreens
+
+- **Four units, two per side**, each rated at a fictional 30,000 lbf
+  (sea level, IL afterburner lit): 30% ABEP, 40% MHD-Lorentz, 30%
+  afterburner. Whether real hardware could do this is an open question;
+  the figure holds until real-world testing replaces it. Thrust lives in
+  `src/propulsion.cpp`; nacelles, plumes, louvers and the movable inlet
+  spikes in `godot/scripts/engine_nacelles.gd`. Spikes retract with Mach
+  (1.6 to 5.0); **I** cycles auto / forward / aft for inspection.
+- **Gear**: twin-wheel nose gear and four-wheel main bogies
+  (`landing_gear.gd`) in wheel-well bays (`wheel_bay.gd`). The bays are
+  cut from the imported model at load time, so a re-exported `.glb`
+  keeps them as long as the belly stays about where it is.
+- **Windscreens** (`windscreens.gd`): the wrap-around crescent from the
+  front and side sketches, outlined as a front-view band and cut from
+  the hull at load. Glass is dark from outside and nearly clear from
+  inside; the cockpit camera sits at the left (pilot) seat. Outline and
+  post positions are exported properties. No panel or seats yet.
+- **Drag**: the aircraft body has Godot's default linear damping turned
+  off, so only the aero model and wheel friction slow it. There are no
+  wheel brakes: from 100 m/s, full flaps stop the roll in about 1.1 km,
+  and without flaps it runs off the 2 km flat area.
+
+## Takeoff and high-speed flight
+
+- **Takeoff**: the main wheels sit 9 m aft of the center of mass, and in
+  takeoff law full stick deflects the elevator only as far as it keeps
+  adding pitch (tail 0.49 rad, wing elevons -0.105). The center of mass and
+  inertia are set explicitly, and the ground-contact hull follows the
+  airframe. In scripted tests, 50-100% stick lifted off at 113-154 m/s
+  within 1.6 km. Holding full stick taps the tail briefly.
+- **Pitch law** (`pitch_law.gd`, shown on the HUD): takeoff law until a
+  cruise climb is established (gear and flaps up, 300 m or more above the
+  ground, 170 m/s or faster, climbing 5 m/s or more, pitch and bank within
+  20 degrees, held 5 s), then flight law over 5 s. Flight law adds the full
+  elevator travel progressively toward full stick, so switching doesn't move
+  the nose around trim. Pattern law (the takeoff travel again) engages below
+  600 m when within 15 km of the field at 190 m/s or less and not climbing,
+  or with gear down or flaps out. A go-around that becomes a cruise climb
+  returns to flight law; nose and main wheels on the ground reset to
+  takeoff law. Full stick reaches about 10.5 degrees angle of attack in
+  flight law (the same as the original elevator) and 8 in takeoff and
+  pattern law. Mid-stick is gentler than the original.
+- **Top speed**: Jolt's `max_linear_velocity` is 12,000 m/s (default 500).
+  With the stock thrust model (afterburner reserve spent on takeoff), a
+  test pilot holding about 18 kPa dynamic pressure passed Mach 5 at 13
+  minutes and Mach 7 at 18 minutes, at 43.7 km and 1,190 km downrange.
+  With the afterburner spent, a unit makes about 12,000 lbf up there.
+  Keeping it lit continuously (test only) reached Mach 7 in about 9
+  minutes. Mach uses the standard-atmosphere speed of sound.
+- **Stability**: above density x airspeed = 250 the aero forces are
+  sub-stepped. Without that, dives back into dense air blew up numerically.
+- **Floating origin** (`floating_origin.gd`): the world re-centers on the
+  aircraft every 4 km (horizontal only, so y is still altitude). Anything
+  that stores positions across frames must use `to_world()`.
+- **Terrain collision** is one mesh for the whole grid. One body per tile
+  snagged the wheels at tile seams and threw the nose around.
+
 ## Data collection (flight-test framing)
 
 Instead of a mining/resource economy, each sortie logs real

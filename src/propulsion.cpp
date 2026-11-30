@@ -1,5 +1,7 @@
 #include "propulsion.h"
 
+#include <godot_cpp/classes/physics_direct_body_state3d.hpp>
+#include <godot_cpp/classes/physics_server3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
@@ -42,9 +44,24 @@ void HelgaPropulsion::_physics_process(double p_delta) {
     // debug readout reflects that all four systems are always active.
     solar_wind_thrust = solar_wind_max_thrust_newtons * (1.0 - density_ratio);
 
-    double total = abep_thrust + mhd_thrust + afterburner_thrust + solar_wind_thrust;
-    Vector3 forward = body->get_global_transform().basis.xform(Vector3(0.0, 0.0, -1.0));
-    body->apply_central_force(forward * static_cast<real_t>(total));
+    Basis basis = body->get_global_transform().basis;
+    Vector3 forward = basis.xform(Vector3(0.0, 0.0, -1.0));
+
+    // Each unit pushes at its own spanwise station, so the four balance
+    // in yaw only while they all make the same thrust. The thrust line is
+    // kept level with the center of mass (as if the nozzles were vectored
+    // to trim it), so throttle alone adds no pitching moment.
+    Vector3 center_of_mass;
+    PhysicsDirectBodyState3D *state = PhysicsServer3D::get_singleton()->body_get_direct_state(body->get_rid());
+    if (state != nullptr) {
+        center_of_mass = state->get_center_of_mass_local();
+    }
+    for (int i = 0; i < ENGINE_COUNT; i++) {
+        Vector3 station(static_cast<real_t>(engine_station_x[i]), center_of_mass.y, center_of_mass.z);
+        body->apply_force(forward * static_cast<real_t>(get_engine_thrust(i)), basis.xform(station));
+    }
+
+    body->apply_central_force(forward * static_cast<real_t>(solar_wind_thrust));
 }
 
 void HelgaPropulsion::_bind_methods() {
@@ -55,6 +72,8 @@ void HelgaPropulsion::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_afterburner_thrust"), &HelgaPropulsion::get_afterburner_thrust);
     ClassDB::bind_method(D_METHOD("get_solar_wind_thrust"), &HelgaPropulsion::get_solar_wind_thrust);
     ClassDB::bind_method(D_METHOD("get_total_thrust"), &HelgaPropulsion::get_total_thrust);
+    ClassDB::bind_method(D_METHOD("get_engine_count"), &HelgaPropulsion::get_engine_count);
+    ClassDB::bind_method(D_METHOD("get_engine_thrust", "index"), &HelgaPropulsion::get_engine_thrust);
     ClassDB::bind_method(D_METHOD("get_power_reserve"), &HelgaPropulsion::get_power_reserve);
     ClassDB::bind_method(D_METHOD("is_afterburner_active"), &HelgaPropulsion::is_afterburner_active);
 

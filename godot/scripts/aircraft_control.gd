@@ -16,6 +16,21 @@ extends RigidBody3D
 ## throttle is a plain 0..1 lever handed to HelgaPropulsion, which is
 ## where the actual ABEP/MHD-Lorentz/IL-afterburner blending happens.
 ##
+## Takeoff geometry (main.tscn). The main wheels sit 9 m aft of the center
+## of mass; farther back, the elevator could not lift the nose. How far full
+## stick moves the elevator is set by HelgaPitchLaw (pitch_law.gd): a short
+## travel for takeoff and the traffic pattern, and the full travel from an
+## established cruise climb. The center of mass and inertia are set
+## explicitly so the ground-contact hull can follow the airframe without
+## changing how it flies. Take off by easing back at about 110-130 m/s.
+##
+## Linear damping is switched off for this body (main.tscn: Replace mode,
+## 0.0). Godot's default of 0.1 acts as a drag of 0.1 x mass x speed on
+## top of the aero model's own drag -- about 300 kN at takeoff speed --
+## which capped the runway roll near 76 m/s. All translational drag now
+## comes from HelgaAeroSurface and the wheel friction. Angular damping is
+## still the engine default.
+##
 ## First-flight note: elevator/aileron sign was derived from the wing
 ## placement aft of the center of mass (see aero_surface.h/aerodynamics
 ## comments), but hasn't been visually confirmed in-editor. If pitch or

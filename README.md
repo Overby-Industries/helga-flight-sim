@@ -1,7 +1,7 @@
 # Project Helga (working title)
 
-[![Version](https://img.shields.io/badge/Version-1.0.2--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
-[![Play on itch.io](https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio)](https://aevoria-simulator.itch.io/project-helga-ssto-44-starlifter-ii-flight-simulator)
+[![Version](https://img.shields.io/badge/Version-1.0.3--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
+[![Play on itch.io](https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio)](https://overby-industries.itch.io/project-helga-ssto-44-starlifter-ii-flight-simulator)
 
 A small, focused **flight simulator** built around Overby Industries'
 Starlifter II ("Helga") -- a real-aerodynamics SSTO. This is not a
@@ -65,12 +65,25 @@ Full design rationale, including what was cut from the original pitch
 
 ## Status
 
-Scaffolding in place: `godot-cpp` wired up as a submodule, GDExtension
-builds cleanly, no flight model, FSM, or comms yet.
+Playable alpha. The airframe comes from XFLR5 geometry, with four
+propulsion units (movable inlet spikes), retractable gear in wheel-well
+bays and cockpit windscreens. In scripted tests it takes off from the
+runway and reaches Mach 7. The preflight checklist, ATC comms, reentry
+system, replay and debrief screen are in the game. There are no wheel
+brakes or cockpit instruments yet, and orbit hasn't been reached in
+testing.
 
 ## Getting started
 
 1. `git submodule update --init` to pull in `godot-cpp` (already
    configured as a submodule on branch `4.5` in `.gitmodules`).
 2. `scons` to build the GDExtension into `godot/bin/`.
-3. Open `godot/project.godot` in Godot 4.
+3. Open `godot/project.godot` in Godot 4.7.
+
+## Releasing
+
+`powershell -File godot/deploy_to_itch.ps1` rebuilds the release
+GDExtension, exports with Godot 4.7.2, checks that the exported game
+starts cleanly, publishes it to itch.io with butler and syncs the version
+number. Add `-ExportOnly` to build and check without publishing. The
+requirements are listed at the top of the script.

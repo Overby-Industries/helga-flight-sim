@@ -22,9 +22,18 @@
 // different, physically correct relative wind than surfaces near the
 // center. That's what produces real damping and real (unscripted)
 // post-stall spin behavior instead of hand-tuned damping coefficients.
+//
+// Fast flight in dense air makes that damping stiff: evaluated once per
+// physics tick it overshoots, and above about density x airspeed = 700
+// the roll rate grew without limit (a dive to 9 km at 2,000 m/s spun the
+// aircraft at the engine's 47 rad/s cap and even sped it up). So above
+// substep_density_speed, each tick is split into sub-steps that predict
+// the motion, and the average force and torque are applied. Below it
+// there is one step, exactly as before.
 
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/rigid_body3d.hpp>
+#include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <vector>
@@ -58,6 +67,16 @@ private:
 
     static double clamp_input(double p_value) { return p_value < -1.0 ? -1.0 : (p_value > 1.0 ? 1.0 : p_value); }
     static double clamp_unit(double p_value) { return p_value < 0.0 ? 0.0 : (p_value > 1.0 ? 1.0 : p_value); }
+
+    // One sub-step per this much density x airspeed (kg/m^2/s).
+    static constexpr double substep_density_speed = 250.0;
+    static constexpr int max_substeps = 64;
+
+    // World-space force on one surface, given its pose relative to the body
+    // origin and the body's motion.
+    Vector3 surface_force(HelgaAeroSurface *surface, const Basis &surface_basis, const Vector3 &offset,
+                          const Vector3 &velocity, const Vector3 &angular_velocity) const;
+    void apply_substepped(double p_delta, int substeps);
 
 protected:
     static void _bind_methods();

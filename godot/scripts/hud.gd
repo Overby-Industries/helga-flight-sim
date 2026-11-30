@@ -12,6 +12,7 @@ extends CanvasLayer
 @export var camera_rig_path: NodePath
 @export var replay_controller_path: NodePath
 @export var landing_gear_path: NodePath
+@export var pitch_law_path: NodePath
 @export var propulsion_path: NodePath
 @export var reentry_system_path: NodePath
 @export var comms_controller_path: NodePath
@@ -24,6 +25,7 @@ var flight_computer: HelgaFlightComputer
 var camera_rig: HelgaCameraRig
 var replay_controller: HelgaReplayController
 var landing_gear: HelgaLandingGear
+var pitch_law: HelgaPitchLaw
 var propulsion: HelgaPropulsion
 var reentry_system: HelgaReentrySystem
 var comms_controller: HelgaCommsController
@@ -52,6 +54,7 @@ func _ready() -> void:
 	camera_rig = get_node_or_null(camera_rig_path) as HelgaCameraRig
 	replay_controller = get_node_or_null(replay_controller_path) as HelgaReplayController
 	landing_gear = get_node_or_null(landing_gear_path) as HelgaLandingGear
+	pitch_law = get_node_or_null(pitch_law_path) as HelgaPitchLaw
 	propulsion = get_node_or_null(propulsion_path) as HelgaPropulsion
 	reentry_system = get_node_or_null(reentry_system_path) as HelgaReentrySystem
 	gravity = get_node_or_null(gravity_path) as HelgaGravity
@@ -70,13 +73,15 @@ func _process(_delta: float) -> void:
 	var vertical_speed := aircraft.linear_velocity.y
 	var aoa := aerodynamics.get_angle_of_attack_deg()
 
-	%AirspeedLabel.text = "SPD  %5.1f m/s" % airspeed
+	%AirspeedLabel.text = "SPD  %5.1f m/s  M %.2f" % [airspeed, HelgaEngineNacelles.mach_number(airspeed, altitude)]
 	%AltitudeLabel.text = "ALT  %6.1f m" % altitude
 	%VSpeedLabel.text = "V/S  %+5.1f m/s" % vertical_speed
 	%AoaLabel.text = "AOA  %+5.1f deg" % aoa
 	%HeadingLabel.text = "HDG  %03d" % int(_heading_degrees())
 	%ThrottleLabel.text = "THR  %3d%%" % int(aircraft.throttle * 100.0)
 	%FlapsLabel.text = "FLP  %3d%%" % int(aerodynamics.flaps * 100.0)
+	if pitch_law != null:
+		%PitchLawLabel.text = pitch_law.get_status_text()
 
 	if landing_gear != null:
 		if landing_gear.is_extended():
