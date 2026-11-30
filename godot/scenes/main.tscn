@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/aircraft_control.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2"]
@@ -13,9 +13,14 @@
 [ext_resource type="Script" path="res://scripts/telemetry_recorder.gd" id="11"]
 [ext_resource type="PackedScene" path="res://scenes/debrief_screen.tscn" id="12"]
 [ext_resource type="PackedScene" path="res://scenes/preflight_checklist.tscn" id="13"]
+[ext_resource type="PackedScene" path="res://assets/models/helga.glb" id="14"]
+[ext_resource type="Script" path="res://scripts/engine_nacelles.gd" id="15"]
+[ext_resource type="Script" path="res://scripts/windscreens.gd" id="16"]
+[ext_resource type="Script" path="res://scripts/floating_origin.gd" id="17"]
+[ext_resource type="Script" path="res://scripts/pitch_law.gd" id="18"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_fuselage"]
-size = Vector3(6, 5.2, 36.6)
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_airframe"]
+points = PackedVector3Array(0, -0.6, -18.3, -1.2, -1.15, -15, 1.2, -1.15, -15, -2.5, -1.15, -6, 2.5, -1.15, -6, -2.8, -1.15, 17, 2.8, -1.15, 17, -1.5, -1.2, 19.2, 1.5, -1.2, 19.2, 0, -0.78, 22.9, 0, 1.2, -16, -2, 2.8, -8, 2, 2.8, -8, -3, 1, 6, 3, 1, 6, -2.8, 0, 17, 2.8, 0, 17, 0, 0, 22.9)
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_nose_wheel"]
 radius = 0.4
@@ -26,26 +31,11 @@ radius = 0.515
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_gear_rolling"]
 friction = 0.02
 
-[sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_ground"]
-
 [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
 size = Vector2(4000, 4000)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
 albedo_color = Color(0.3, 0.45, 0.28, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_strut"]
-top_radius = 0.1
-bottom_radius = 0.1
-height = 1.0
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_wheel"]
-top_radius = 0.45
-bottom_radius = 0.45
-height = 0.3
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gear"]
-albedo_color = Color(0.12, 0.12, 0.14, 1)
 
 [node name="Main" type="Node3D"]
 
@@ -59,10 +49,7 @@ follow_target_path = NodePath("../HelgaAircraft")
 [node name="Terrain" type="HelgaTerrain" parent="."]
 follow_target_path = NodePath("../HelgaAircraft")
 
-[node name="Ground" type="StaticBody3D" parent="."]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
-shape = SubResource("WorldBoundaryShape3D_ground")
+[node name="Ground" type="Node3D" parent="."]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
 mesh = SubResource("PlaneMesh_ground")
@@ -71,32 +58,43 @@ surface_material_override/0 = SubResource("StandardMaterial3D_ground")
 [node name="HelgaAircraft" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
 mass = 44000.0
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, 0.297027, 0.011326)
+inertia = Vector3(5013834, 5046657, 231513)
 gravity_scale = 0.0
 physics_material_override = SubResource("PhysicsMaterial_gear_rolling")
 continuous_cd = true
+linear_damp_mode = 1
+linear_damp = 0.0
 script = ExtResource("1")
 preflight_checklist_path = NodePath("../PreflightChecklist")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="HelgaAircraft"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
-shape = SubResource("BoxShape3D_fuselage")
+shape = SubResource("ConvexPolygonShape3D_airframe")
 
 [node name="NoseWheelCollision" type="CollisionShape3D" parent="HelgaAircraft"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.2, -9.15)
 shape = SubResource("SphereShape3D_nose_wheel")
 
 [node name="LeftWheelCollision" type="CollisionShape3D" parent="HelgaAircraft"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.745, -2.085, 13.46)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.745, -2.085, 9)
 shape = SubResource("SphereShape3D_main_wheel")
 
 [node name="RightWheelCollision" type="CollisionShape3D" parent="HelgaAircraft"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.745, -2.085, 13.46)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.745, -2.085, 9)
 shape = SubResource("SphereShape3D_main_wheel")
 
 [node name="Visual" type="Node3D" parent="HelgaAircraft"]
 script = ExtResource("9")
+imported_model = ExtResource("14")
+model_offset = Vector3(0, -1.15, 18.288)
 
 [node name="Airframe" type="HelgaAirframe" parent="HelgaAircraft/Visual"]
+
+[node name="EngineNacelles" type="Node3D" parent="HelgaAircraft"]
+script = ExtResource("15")
+propulsion_path = NodePath("../Propulsion")
+aerodynamics_path = NodePath("../Aerodynamics")
 
 [node name="FlightComputer" type="HelgaFlightComputer" parent="HelgaAircraft"]
 
@@ -109,6 +107,15 @@ script = ExtResource("9")
 [node name="Propulsion" type="HelgaPropulsion" parent="HelgaAircraft"]
 
 [node name="ReentrySystem" type="HelgaReentrySystem" parent="HelgaAircraft"]
+
+[node name="PitchLaw" type="Node" parent="HelgaAircraft"]
+script = ExtResource("18")
+aerodynamics_path = NodePath("../Aerodynamics")
+landing_gear_path = NodePath("../LandingGear")
+terrain_path = NodePath("../../Terrain")
+floating_origin_path = NodePath("../../FloatingOrigin")
+wing_paths = Array[NodePath]([NodePath("../Aerodynamics/WingLeft"), NodePath("../Aerodynamics/WingRight")])
+tail_path = NodePath("../Aerodynamics/BirdTailElevator")
 
 [node name="Aerodynamics" type="HelgaAerodynamics" parent="HelgaAircraft"]
 
@@ -155,46 +162,21 @@ elevator_gain = -1.0
 
 [node name="LandingGear" type="Node3D" parent="HelgaAircraft"]
 script = ExtResource("7")
+airframe_path = NodePath("../Visual")
 leg_paths = [NodePath("NoseGear"), NodePath("LeftMainGear"), NodePath("RightMainGear")]
 
 [node name="NoseGear" type="Node3D" parent="HelgaAircraft/LandingGear"]
-position = Vector3(0, -1.2, -9.15)
-
-[node name="StrutMesh" type="MeshInstance3D" parent="HelgaAircraft/LandingGear/NoseGear"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-mesh = SubResource("CylinderMesh_strut")
-surface_material_override/0 = SubResource("StandardMaterial3D_gear")
-
-[node name="WheelMesh" type="MeshInstance3D" parent="HelgaAircraft/LandingGear/NoseGear"]
-transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, -1.0, 0)
-mesh = SubResource("CylinderMesh_wheel")
-surface_material_override/0 = SubResource("StandardMaterial3D_gear")
+position = Vector3(0, -0.3, -9.15)
 
 [node name="LeftMainGear" type="Node3D" parent="HelgaAircraft/LandingGear"]
-position = Vector3(-2.745, -1.085, 13.46)
-
-[node name="StrutMesh" type="MeshInstance3D" parent="HelgaAircraft/LandingGear/LeftMainGear"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-mesh = SubResource("CylinderMesh_strut")
-surface_material_override/0 = SubResource("StandardMaterial3D_gear")
-
-[node name="WheelMesh" type="MeshInstance3D" parent="HelgaAircraft/LandingGear/LeftMainGear"]
-transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, -1.0, 0)
-mesh = SubResource("CylinderMesh_wheel")
-surface_material_override/0 = SubResource("StandardMaterial3D_gear")
+position = Vector3(-2.735, -0.58, 9)
 
 [node name="RightMainGear" type="Node3D" parent="HelgaAircraft/LandingGear"]
-position = Vector3(2.745, -1.085, 13.46)
+position = Vector3(2.735, -0.58, 9)
 
-[node name="StrutMesh" type="MeshInstance3D" parent="HelgaAircraft/LandingGear/RightMainGear"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-mesh = SubResource("CylinderMesh_strut")
-surface_material_override/0 = SubResource("StandardMaterial3D_gear")
-
-[node name="WheelMesh" type="MeshInstance3D" parent="HelgaAircraft/LandingGear/RightMainGear"]
-transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, -1.0, 0)
-mesh = SubResource("CylinderMesh_wheel")
-surface_material_override/0 = SubResource("StandardMaterial3D_gear")
+[node name="Windscreens" type="Node3D" parent="HelgaAircraft"]
+script = ExtResource("16")
+airframe_path = NodePath("../Visual")
 
 [node name="ChaseCamera" type="Camera3D" parent="HelgaAircraft"]
 position = Vector3(0, 11, 48)
@@ -202,7 +184,7 @@ rotation_degrees = Vector3(-13, 0, 0)
 current = true
 
 [node name="CockpitCamera" type="Camera3D" parent="HelgaAircraft"]
-position = Vector3(0, 1.0, -13.7)
+position = Vector3(-0.55, 1.95, -12.5)
 fov = 80.0
 
 [node name="GroundTrackingCamera" type="Camera3D" parent="."]
@@ -213,6 +195,13 @@ target_path = NodePath("../HelgaAircraft")
 [node name="OrbitCamera" type="Camera3D" parent="."]
 script = ExtResource("8")
 target_path = NodePath("../HelgaAircraft")
+terrain_path = NodePath("../Terrain")
+
+[node name="FloatingOrigin" type="Node" parent="."]
+script = ExtResource("17")
+aircraft_path = NodePath("../HelgaAircraft")
+terrain_path = NodePath("../Terrain")
+world_node_paths = Array[NodePath]([NodePath("../Ground"), NodePath("../GroundTrackingCamera")])
 
 [node name="CameraRig" type="Node" parent="."]
 script = ExtResource("2")
@@ -221,6 +210,7 @@ camera_paths = Array[NodePath]([NodePath("../HelgaAircraft/ChaseCamera"), NodePa
 [node name="ReplayController" type="Node" parent="."]
 script = ExtResource("4")
 aircraft_path = NodePath("../HelgaAircraft")
+floating_origin_path = NodePath("../FloatingOrigin")
 aerodynamics_path = NodePath("../HelgaAircraft/Aerodynamics")
 flight_computer_path = NodePath("../HelgaAircraft/FlightComputer")
 
@@ -241,6 +231,7 @@ flight_computer_path = NodePath("../HelgaAircraft/FlightComputer")
 camera_rig_path = NodePath("../CameraRig")
 replay_controller_path = NodePath("../ReplayController")
 landing_gear_path = NodePath("../HelgaAircraft/LandingGear")
+pitch_law_path = NodePath("../HelgaAircraft/PitchLaw")
 propulsion_path = NodePath("../HelgaAircraft/Propulsion")
 reentry_system_path = NodePath("../HelgaAircraft/ReentrySystem")
 comms_controller_path = NodePath("../CommsController")

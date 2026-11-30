@@ -66,6 +66,10 @@ text = "THR    0%"
 unique_name_in_owner = true
 text = "FLP    0%"
 
+[node name="PitchLawLabel" type="Label" parent="Root/Instruments"]
+unique_name_in_owner = true
+text = "PITCH  TAKEOFF"
+
 [node name="GearLabel" type="Label" parent="Root/Instruments"]
 unique_name_in_owner = true
 text = "GEAR DOWN"

@@ -30,9 +30,20 @@
 //      completeness rather than meaningful thrust in this sim's
 //      LEO/MEO scope.
 //
-// No specific thrust/ISP/power figures are published for the real
-// vehicle, so the constants below are this sim's own tuning, sized for
-// a ~44,000 kg (97,000 lb) airframe -- see docs/DESIGN.md.
+// The airframe carries four propulsion units, two per side, each in its
+// own nacelle with a movable inlet spike (the visuals live in
+// godot/scripts/engine_nacelles.gd). Each unit is rated at a FICTIONAL
+// 30,000 lbf with the IL afterburner lit at sea level. Whether a real
+// MHD/ABEP unit could produce that is an open question; the number
+// stays until real-world testing says otherwise. The 30/40/30 split
+// between ABEP, MHD-Lorentz and afterburner is also this sim's own
+// tuning. Because ABEP tapers with air density, outside the atmosphere a
+// unit delivers about 21,000 lbf with the afterburner lit and 12,000
+// without it (about 21,000 at sea level once the reserve is spent).
+//
+// The four properties below (abep/mhd/il_afterburner max thrust) are
+// totals for all four units. Each unit applies its quarter at its own
+// spanwise station.
 //
 // throttle is set externally each physics frame (see
 // aircraft_control.gd), the same pattern HelgaAerodynamics uses for
@@ -47,13 +58,24 @@ class HelgaPropulsion : public Node {
     GDCLASS(HelgaPropulsion, Node)
 
 private:
+public:
+    static constexpr int ENGINE_COUNT = 4;
+    static constexpr double NEWTONS_PER_LBF = 4.4482216152605;
+    static constexpr double RATED_UNIT_THRUST_LBF = 30000.0; // fictional, see above
+    static constexpr double RATED_TOTAL_THRUST_NEWTONS = ENGINE_COUNT * RATED_UNIT_THRUST_LBF * NEWTONS_PER_LBF;
+
+private:
     RigidBody3D *body = nullptr;
 
     double throttle = 0.0; // 0..1
 
-    double abep_max_thrust_newtons = 150000.0;
-    double mhd_max_thrust_newtons = 200000.0;
-    double il_afterburner_max_thrust_newtons = 150000.0;
+    double abep_max_thrust_newtons = RATED_TOTAL_THRUST_NEWTONS * 0.3;
+    double mhd_max_thrust_newtons = RATED_TOTAL_THRUST_NEWTONS * 0.4;
+    double il_afterburner_max_thrust_newtons = RATED_TOTAL_THRUST_NEWTONS * 0.3;
+
+    // Spanwise station (meters, +X right) of each unit, left outboard to
+    // right outboard. Must match engine_nacelles.gd's unit_x.
+    double engine_station_x[ENGINE_COUNT] = { -6.55, -4.35, 4.35, 6.55 };
     double solar_wind_max_thrust_newtons = 500.0;
     double afterburner_throttle_threshold = 0.85;
 
@@ -86,6 +108,15 @@ public:
     double get_afterburner_thrust() const { return afterburner_thrust; }
     double get_solar_wind_thrust() const { return solar_wind_thrust; }
     double get_total_thrust() const { return abep_thrust + mhd_thrust + afterburner_thrust + solar_wind_thrust; }
+    int get_engine_count() const { return ENGINE_COUNT; }
+    // Thrust from one of the four units (solar wind is a vehicle-level
+    // sail effect, so it is not attributed to any unit).
+    double get_engine_thrust(int p_index) const {
+        if (p_index < 0 || p_index >= ENGINE_COUNT) {
+            return 0.0;
+        }
+        return (abep_thrust + mhd_thrust + afterburner_thrust) / ENGINE_COUNT;
+    }
     double get_power_reserve() const { return power_reserve; }
     bool is_afterburner_active() const { return afterburner_thrust > 0.0; }
 
