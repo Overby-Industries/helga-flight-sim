@@ -12,6 +12,7 @@
 #include <godot_cpp/variant/vector3.hpp>
 
 #include <cmath>
+#include <utility>
 
 using namespace godot;
 
@@ -53,6 +54,29 @@ double HelgaTerrain::height_at(double world_x, double world_z) const {
     }
     double raw = static_cast<double>(noise->get_noise_2d(static_cast<float>(world_x), static_cast<float>(world_z)));
     return raw * height_amplitude * blend;
+}
+
+double HelgaTerrain::surface_height_at(double world_x, double world_z) const {
+    // The ground that is drawn and collided with is flat triangles between
+    // samples one grid step apart. Between samples it can be many metres off
+    // the noise curve, so this follows the triangles: same grid, float
+    // samples and diagonal as build_chunk().
+    double step = chunk_size / static_cast<double>(subdivisions);
+    double i = std::floor(world_x / step);
+    double j = std::floor(world_z / step);
+    double fx = world_x / step - i;
+    double fz = world_z / step - j;
+    auto sample = [&](double u, double v) {
+        return static_cast<double>(static_cast<float>(height_at(u * step, v * step)));
+    };
+    double h10 = sample(i + 1.0, j);
+    double h01 = sample(i, j + 1.0);
+    if (fx + fz <= 1.0) {
+        double h00 = sample(i, j);
+        return h00 + fx * (h10 - h00) + fz * (h01 - h00);
+    }
+    double h11 = sample(i + 1.0, j + 1.0);
+    return h11 + (1.0 - fx) * (h01 - h11) + (1.0 - fz) * (h10 - h11);
 }
 
 Vector3 HelgaTerrain::scene_position_of_cell(const Vector2i &cell) const {
@@ -128,6 +152,118 @@ void HelgaTerrain::rebuild_grid() {
         }
     }
     rebuild_collision();
+    rebuild_distant();
+}
+
+void HelgaTerrain::rebuild_distant() {
+    // One cell per chunk out to distant_radius, leaving out the cells the
+    // near grid covers. Cell offsets run from -r to r around the center, so
+    // corner offsets run from -r to r + 1.
+    const int r = distant_radius;
+    const int g = grid_radius;
+    const int side = 2 * r + 2;
+    auto corner = [r, side](int ci, int cj) { return (cj + r) * side + (ci + r); };
+    auto world_x = [this](double cells) { return (static_cast<double>(center_cell.x) + cells) * chunk_size; };
+    auto world_z = [this](double cells) { return (static_cast<double>(center_cell.y) + cells) * chunk_size; };
+
+    distant_corners.resize(static_cast<size_t>(side * side));
+    auto wrap = [side](int v) { return ((v % side) + side) % side; };
+
+    Ref<SurfaceTool> st;
+    st.instantiate();
+    st->begin(Mesh::PRIMITIVE_TRIANGLES);
+    std::vector<Vector3> positions; // local to the center cell, by vertex index
+    auto add_vertex = [&](double x, double z, double h, const Vector3 &normal) {
+        Vector3 p(static_cast<real_t>(x), static_cast<real_t>(h), static_cast<real_t>(z));
+        st->set_normal(normal);
+        st->set_color(color_for_height(h));
+        st->add_vertex(p);
+        positions.push_back(p);
+        return static_cast<int>(positions.size()) - 1;
+    };
+    // Shaded from slopes over the near grid's vertex spacing, so the two
+    // look alike where they meet.
+    const double step = chunk_size / static_cast<double>(subdivisions);
+    auto normal_at = [this, step](double wx, double wz) {
+        return Vector3(static_cast<real_t>((height_at(wx - step, wz) - height_at(wx + step, wz)) / (2.0 * step)), 1.0,
+                       static_cast<real_t>((height_at(wx, wz - step) - height_at(wx, wz + step)) / (2.0 * step)))
+                .normalized();
+    };
+    // Corner vertices first, in corner() order.
+    for (int cj = -r; cj <= r + 1; ++cj) {
+        for (int ci = -r; ci <= r + 1; ++ci) {
+            const Vector2i cell = center_cell + Vector2i(ci, cj);
+            DistantCorner &sample = distant_corners[static_cast<size_t>(wrap(cell.y) * side + wrap(cell.x))];
+            if (!sample.has_cell || sample.cell != cell) {
+                sample.cell = cell;
+                sample.has_cell = true;
+                sample.height = static_cast<float>(height_at(world_x(ci), world_z(cj)));
+                sample.normal = normal_at(world_x(ci), world_z(cj));
+            }
+            add_vertex(ci * chunk_size, cj * chunk_size, static_cast<double>(sample.height), sample.normal);
+        }
+    }
+
+    // Wound as front faces seen from above, whatever order the corners
+    // arrive in, to match the upward normals. Godot flips the normal on a
+    // face seen from behind, so getting this backwards lights the ground from
+    // underneath. (build_chunk's triangles face the other way, with downward
+    // normals, which that flip turns upward: the same result.)
+    auto add_triangle = [&](int a, int b, int c) {
+        const Vector3 ab = positions[static_cast<size_t>(b)] - positions[static_cast<size_t>(a)];
+        const Vector3 ac = positions[static_cast<size_t>(c)] - positions[static_cast<size_t>(a)];
+        if (ab.z * ac.x - ab.x * ac.z > 0.0) {
+            std::swap(b, c);
+        }
+        st->add_index(a);
+        st->add_index(b);
+        st->add_index(c);
+    };
+
+    for (int cj = -r; cj <= r; ++cj) {
+        for (int ci = -r; ci <= r; ++ci) {
+            if (ci >= -g && ci <= g && cj >= -g && cj <= g) {
+                continue; // drawn in detail by the near grid
+            }
+            const bool west_of_near = ci == -g - 1 && cj >= -g && cj <= g;
+            const bool east_of_near = ci == g + 1 && cj >= -g && cj <= g;
+            const bool north_of_near = cj == -g - 1 && ci >= -g && ci <= g;
+            const bool south_of_near = cj == g + 1 && ci >= -g && ci <= g;
+            if (!(west_of_near || east_of_near || north_of_near || south_of_near)) {
+                add_triangle(corner(ci, cj), corner(ci, cj + 1), corner(ci + 1, cj));
+                add_triangle(corner(ci + 1, cj), corner(ci, cj + 1), corner(ci + 1, cj + 1));
+                continue;
+            }
+            // A cell touching the near grid follows the near chunk's own
+            // edge points along that side, so no gap opens between them.
+            const bool along_z = west_of_near || east_of_near;
+            const int edge_cx = west_of_near ? ci + 1 : ci;
+            const int edge_cz = north_of_near ? cj + 1 : cj;
+            std::vector<int> edge;
+            edge.push_back(corner(edge_cx, edge_cz));
+            for (int i = 1; i < subdivisions; ++i) {
+                const double x = edge_cx * chunk_size + (along_z ? 0.0 : i * step);
+                const double z = edge_cz * chunk_size + (along_z ? i * step : 0.0);
+                const double wx = world_x(edge_cx) + (along_z ? 0.0 : i * step);
+                const double wz = world_z(edge_cz) + (along_z ? i * step : 0.0);
+                edge.push_back(add_vertex(x, z, height_at(wx, wz), normal_at(wx, wz)));
+            }
+            edge.push_back(along_z ? corner(edge_cx, edge_cz + 1) : corner(edge_cx + 1, edge_cz));
+            // The two far corners, next to the first and last edge points.
+            const int far_cx = west_of_near ? ci : ci + 1;
+            const int far_cz = north_of_near ? cj : cj + 1;
+            const int far_first = along_z ? corner(far_cx, edge_cz) : corner(edge_cx, far_cz);
+            const int far_last = along_z ? corner(far_cx, edge_cz + 1) : corner(edge_cx + 1, far_cz);
+            const int middle = subdivisions / 2;
+            for (int i = 0; i < subdivisions; ++i) {
+                add_triangle(i < middle ? far_first : far_last, edge[static_cast<size_t>(i)], edge[static_cast<size_t>(i + 1)]);
+            }
+            add_triangle(far_first, edge[static_cast<size_t>(middle)], far_last);
+        }
+    }
+
+    distant_mesh->set_mesh(st->commit());
+    distant_mesh->set_position(scene_position_of_cell(center_cell));
 }
 
 void HelgaTerrain::rebuild_collision() {
@@ -185,6 +321,7 @@ void HelgaTerrain::shift_origin(const Vector3 &p_shift) {
     }
     if (grid_built) {
         ground_body->set_position(scene_position_of_cell(center_cell));
+        distant_mesh->set_position(scene_position_of_cell(center_cell));
     }
 }
 
@@ -200,6 +337,9 @@ void HelgaTerrain::_ready() {
 
     material.instantiate();
     material->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+    // The colors are sRGB, like the flat Ground plane's albedo. Read as
+    // linear they came out much paler, leaving the plane as dark stripes.
+    material->set_flag(BaseMaterial3D::FLAG_SRGB_VERTEX_COLOR, true);
     // Cull disabled rather than hand-verified winding trusted alone --
     // same defensive choice src/airframe.h documents for its own
     // procedural mesh: correctness of shape/collision is the goal here,
@@ -215,6 +355,10 @@ void HelgaTerrain::_ready() {
         add_child(chunk.mesh_instance);
         chunk.mesh_instance->set_material_override(material);
     }
+
+    distant_mesh = memnew(MeshInstance3D);
+    add_child(distant_mesh);
+    distant_mesh->set_material_override(material);
 
     ground_body = memnew(StaticBody3D);
     add_child(ground_body);

@@ -67,11 +67,32 @@ Full design rationale, including what was cut from the original pitch
 
 Playable alpha. The airframe comes from XFLR5 geometry, with four
 propulsion units (movable inlet spikes), retractable gear in wheel-well
-bays and cockpit windscreens. In scripted tests it takes off from the
-runway and reaches Mach 7. The preflight checklist, ATC comms, reentry
-system, replay and debrief screen are in the game. There are no wheel
-brakes or cockpit instruments yet, and orbit hasn't been reached in
+bays, cockpit windscreens and moving control surfaces (clamshell
+flaperons, flaps, slats, spoilers and center tail). It flies from a
+Thrustmaster T.16000M FCS stick and TWCS throttle or from the keyboard,
+with an attitude indicator on the HUD. In scripted tests it takes off
+from the runway and reaches Mach 7. The preflight checklist, ATC comms,
+reentry system, replay and debrief screen are in the game. There are no
+wheel brakes or cockpit instruments yet, and orbit hasn't been reached in
 testing.
+
+## Flying it
+
+Complete the preflight checklist, throttle up, and ease back at about
+110-130 m/s. Retract the flaps after takeoff: with takeoff flaps out the
+aircraft tops out near 170 m/s, with landing flaps near 110.
+
+| Control | T.16000M FCS and TWCS | Keyboard |
+|---|---|---|
+| Pitch and roll | Stick | Arrow keys |
+| Yaw | Stick twist | A / D |
+| Throttle | Throttle lever | W / S |
+| Pitch trim | Stick hat (pull back for nose up) | none |
+
+Keys: **F** flaps (up, takeoff, landing), **G** gear, **C** camera, **T**
+radio readback, **O** autopilot, **R** record, **P** replay, **F12**
+joystick debug, **Esc** menu. Another joystick or gamepad flies pitch,
+roll and yaw from its first three axes.
 
 ## Getting started
 

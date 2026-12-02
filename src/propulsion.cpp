@@ -30,13 +30,12 @@ void HelgaPropulsion::_physics_process(double p_delta) {
     abep_thrust = abep_max_thrust_newtons * throttle * density_ratio;
     mhd_thrust = mhd_max_thrust_newtons * throttle;
 
-    if (throttle > afterburner_throttle_threshold && power_reserve > 0.0) {
+    // No time limit: the afterburner is lit whenever the throttle is above
+    // the threshold.
+    afterburner_thrust = 0.0;
+    if (throttle > afterburner_throttle_threshold) {
         double afterburner_fraction = (throttle - afterburner_throttle_threshold) / (1.0 - afterburner_throttle_threshold);
-        afterburner_thrust = il_afterburner_max_thrust_newtons * afterburner_fraction * std::min(power_reserve, 1.0);
-        power_reserve = std::max(0.0, power_reserve - afterburner_drain_per_second * p_delta);
-    } else {
-        afterburner_thrust = 0.0;
-        power_reserve = std::min(1.0, power_reserve + generation_recharge_per_second * (1.0 - throttle) * p_delta);
+        afterburner_thrust = il_afterburner_max_thrust_newtons * afterburner_fraction;
     }
 
     // Vanishingly small this close to Earth (real thrust is in deep
@@ -74,7 +73,6 @@ void HelgaPropulsion::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_total_thrust"), &HelgaPropulsion::get_total_thrust);
     ClassDB::bind_method(D_METHOD("get_engine_count"), &HelgaPropulsion::get_engine_count);
     ClassDB::bind_method(D_METHOD("get_engine_thrust", "index"), &HelgaPropulsion::get_engine_thrust);
-    ClassDB::bind_method(D_METHOD("get_power_reserve"), &HelgaPropulsion::get_power_reserve);
     ClassDB::bind_method(D_METHOD("is_afterburner_active"), &HelgaPropulsion::is_afterburner_active);
 
     ClassDB::bind_method(D_METHOD("get_abep_max_thrust_newtons"), &HelgaPropulsion::get_abep_max_thrust_newtons);

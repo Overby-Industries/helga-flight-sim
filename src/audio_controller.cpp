@@ -17,6 +17,21 @@ constexpr float TWO_PI = 6.283185307179586f;
 float lerpf(float a, float b, float t) {
     return a + (b - a) * t;
 }
+
+// The audio thread mixes a playback once more after its player is stopped or
+// freed, as a short fade-out. A generator playback reaches its
+// AudioStreamGenerator through a plain pointer, not a reference, so when the
+// player held the only reference, freeing the flight scene destroyed the
+// generator while that last mix still read it, and the game could crash
+// (going back to the main menu, for one). So each playback keeps a reference
+// to its own stream; the stream is released when the audio server finally
+// lets the playback go.
+void keep_stream_with_playback(AudioStreamPlayer *player) {
+    Ref<AudioStreamPlayback> playback = player->get_stream_playback();
+    if (playback.is_valid()) {
+        playback->set_meta("helga_stream", player->get_stream());
+    }
+}
 }
 
 HelgaAudioController::HelgaAudioController() {}
@@ -50,6 +65,7 @@ void HelgaAudioController::_ready() {
     wind_player->set_stream(wind_gen);
     wind_player->set_volume_db(-80.0);
     wind_player->play();
+    keep_stream_with_playback(wind_player);
 
     Ref<AudioStreamGenerator> engine_gen;
     engine_gen.instantiate();
@@ -61,6 +77,7 @@ void HelgaAudioController::_ready() {
     engine_player->set_stream(engine_gen);
     engine_player->set_volume_db(-80.0);
     engine_player->play();
+    keep_stream_with_playback(engine_player);
 }
 
 float HelgaAudioController::next_noise() {
@@ -129,10 +146,12 @@ void HelgaAudioController::_process(double p_delta) {
     if (wind_playback.is_null() && wind_player != nullptr) {
         Ref<AudioStreamPlayback> generic = wind_player->get_stream_playback();
         wind_playback = Ref<AudioStreamGeneratorPlayback>(Object::cast_to<AudioStreamGeneratorPlayback>(generic.ptr()));
+        keep_stream_with_playback(wind_player); // in case it wasn't there yet in _ready()
     }
     if (engine_playback.is_null() && engine_player != nullptr) {
         Ref<AudioStreamPlayback> generic = engine_player->get_stream_playback();
         engine_playback = Ref<AudioStreamGeneratorPlayback>(Object::cast_to<AudioStreamGeneratorPlayback>(generic.ptr()));
+        keep_stream_with_playback(engine_player);
     }
 
     double airspeed = aerodynamics != nullptr ? aerodynamics->get_airspeed() : 0.0;

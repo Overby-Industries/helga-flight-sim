@@ -162,6 +162,14 @@ simplified guessing game:
   on Godot's Forward+ renderer, volumetric fog/sky, and custom shaders
   for these -- not something the ported procedural-texture tool
   covers.
+- **Weather for now is clear VFR** (`HelgaAtmosphere`): distance haze
+  with `visibility_m` set to 70 km (a few thousand meters would make it
+  IFR), kept off the sky so the horizon shows. There are no cloud layers.
+  Past the 7 km near grid, `HelgaTerrain` draws coarse, visual-only
+  ground out to about 38 km, with a vertex at every 800 m chunk corner and
+  along the near grid's edge, so no gaps open. It is rebuilt as the grid
+  moves, about 3 ms each time in the release build. The cameras draw to
+  90 km, and the stars sit at 70 km, behind all terrain.
 - **Airframe visual pipeline**: the SSTO-44's hull started as a
   procedural C++ mesh (`HelgaAirframe`, see `src/airframe.h`) as a
   functional placeholder, but true visual realism (smooth compound
@@ -186,29 +194,98 @@ simplified guessing game:
   the figure holds until real-world testing replaces it. Thrust lives in
   `src/propulsion.cpp`; nacelles, plumes, louvers and the movable inlet
   spikes in `godot/scripts/engine_nacelles.gd`. Spikes retract with Mach
-  (1.6 to 5.0); **I** cycles auto / forward / aft for inspection.
+  (1.6 to 5.0); **I** cycles auto / forward / aft for inspection. The spike
+  tips sit at station 9.5 (meters aft of the model origin), halfway along
+  the wing root; the nozzles are at the tail, station 20.4. The units ride
+  partly sunk into the wing, so there are no intake louvers underneath.
+- **Balance**: the center of mass is where the airframe balances with no
+  aerodynamics, computed from its geometry as a solid of even density
+  (`tools/airframe_balance.gd`): the model's body, wing (closed at its open
+  roots) and elevator, plus the nacelles, spikes, webs and splitter plates.
+  It is at station 4.41, height 0.20 m: 55% of the way back from the nose
+  and 2.1 m aft of mid-length. Pinned on a single pivot with air and
+  engines off, the aircraft stays level there. Longer nacelles move it aft
+  only slightly (spike tips at station 6.5 would give 4.78). Rerun the tool
+  and retune pitch if the model or nacelles change. The tool also gives the
+  inertia of that solid at 44 t: pitch 4.36e6, yaw 4.88e6 and roll 6.0e5
+  kg·m². The old placeholder collision box, which also gave the previous
+  balance point (station 0.01), had less than half that roll inertia.
+- **Afterburner**: lights above 85% throttle and stays lit while the
+  throttle is there; the HUD shows A/B ON or OFF. The published design's
+  power reserve is not modeled: it faded the afterburner out about 8
+  seconds after full throttle. ABEP still weakens as the air thins, so
+  full-throttle thrust falls with altitude.
 - **Gear**: twin-wheel nose gear and four-wheel main bogies
   (`landing_gear.gd`) in wheel-well bays (`wheel_bay.gd`). The bays are
   cut from the imported model at load time, so a re-exported `.glb`
-  keeps them as long as the belly stays about where it is.
+  keeps them as long as the belly stays about where it is. The wheels'
+  lowest point is 3.2 m below the aircraft origin, so the tail clears the
+  ground up to about 9.9 degrees of pitch.
 - **Windscreens** (`windscreens.gd`): the wrap-around crescent from the
   front and side sketches, outlined as a front-view band and cut from
   the hull at load. Glass is dark from outside and nearly clear from
   inside; the cockpit camera sits at the left (pilot) seat. Outline and
   post positions are exported properties. No panel or seats yet.
+- **Control surfaces** (`control_surfaces.gd`, after the pilot's sketch):
+  cut from the wing at load, so they sit flush when stowed. Clamshell
+  flaperons outboard of the nacelles do roll (25 degrees at full stick),
+  the wing's share of pitch (10) and 20 degrees of flap droop, and for yaw
+  the turning side's pair splits 35 degrees each way as a drag rudder.
+  Plain flaps under the nacelles (35 degrees) and slats on the outer
+  leading edge follow the flap lever. Two spoiler panels per wing, just
+  ahead of the flaperons, rise 55 degrees. The center tail moves with
+  pitch. In the aero model, flaps, slats (extra stall margin), flaperons
+  and the drag rudder act through the two wing surfaces; raised spoilers
+  cut their lift by 60% and add 0.12 drag coefficient. The drag rudder's
+  coefficient (0.1, on the whole wing surface) is sized to the flaperons it
+  opens. Flap drag grows with the square of the setting, so takeoff flaps
+  cost far less than landing flaps. Slats and spoilers are placed by
+  reading the sketch.
+- **Weight on wheels** (`weight_on_wheels.gd`): one switch per gear leg,
+  working only with the gear down and locked; it closes after 0.05 s of
+  contact and opens after 0.3 s clear. "On the ground" means both main
+  legs. The HUD shows it.
+- **Ground spoilers** are automatic: they rise with weight on both mains,
+  the throttle at idle and more than 25 m/s (a landing or rejected
+  takeoff), and stow when the throttle opens, below 5 m/s, or after 2 s
+  airborne. In scripted tests they stopped clean landings from bouncing.
 - **Drag**: the aircraft body has Godot's default linear damping turned
   off, so only the aero model and wheel friction slow it. There are no
-  wheel brakes: from 100 m/s, full flaps stop the roll in about 1.1 km,
-  and without flaps it runs off the 2 km flat area.
+  wheel brakes: from 100 m/s, full flaps and the spoilers stop the roll in
+  about 1.5 km, and without flaps it needs more than 3 km. The flat area
+  reaches 2 km each way from the field.
 
 ## Takeoff and high-speed flight
 
-- **Takeoff**: the main wheels sit 9 m aft of the center of mass, and in
-  takeoff law full stick deflects the elevator only as far as it keeps
-  adding pitch (tail 0.49 rad, wing elevons -0.105). The center of mass and
-  inertia are set explicitly, and the ground-contact hull follows the
-  airframe. In scripted tests, 50-100% stick lifted off at 113-154 m/s
-  within 1.6 km. Holding full stick taps the tail briefly.
+- **Trim**: the wing's lift acts behind the center of mass, so the tail is
+  set 5.5 degrees nose-up (`incidence_deg` on the tail surface). With the
+  stick centered it holds level near 200 m/s clean, and close to level in
+  the climb past Mach 5; faster, the nose rises, and slower, it sinks. With
+  full flaps the centered stick holds level near 109 m/s, and level flight
+  can be held down to about 90 m/s.
+- **Pitch trim**: the stick's hat moves the elevator command that a
+  centered stick gives (pull the hat back for nose up), up to 60% of full
+  elevator at 10% a second. Full stick either way is still full elevator
+  and no more, so trim can't take the aircraft past the full-stick limits.
+  In scripted tests, 42% nose-up trim held level hands-off at 130 m/s,
+  and takeoff on full nose-up trim lifted off at 114 m/s with no tail
+  strike. The HUD shows the setting, and the autopilot ignores it. There
+  is no keyboard trim.
+- **Flaps and speed**: at full power the clean aircraft passes 270 m/s
+  within 30 s of brake release. Takeoff flaps (F once) hold it near
+  170 m/s and landing flaps (F twice) near 110 m/s.
+- **Roll and yaw**: at 200 m/s full stick rolls about 100 degrees per
+  second and half stick about 30. The aero model has no fin, so above
+  30 m/s the flight computer damps yaw with the drag rudders, from yaw
+  rate and sideslip (`aircraft_control.gd`). Banked turns keep 1-2 degrees
+  of sideslip, and full twist for 10 s at 200 m/s turns the nose about 20
+  degrees.
+- **Takeoff**: the main wheels sit 4.6 m aft of the center of mass; takeoff
+  law moves the tail 0.275 rad and the wing elevons -0.06 at full stick.
+  The ground-contact hull follows the airframe. In scripted tests, 30-100%
+  stick lifted off at 109-141 m/s within 0.9 km with no tail strikes, even
+  at full stick. With the stick centered it lifts off by itself near
+  195 m/s.
 - **Pitch law** (`pitch_law.gd`, shown on the HUD): takeoff law until a
   cruise climb is established (gear and flaps up, 300 m or more above the
   ground, 170 m/s or faster, climbing 5 m/s or more, pitch and bank within
@@ -219,15 +296,13 @@ simplified guessing game:
   or with gear down or flaps out. A go-around that becomes a cruise climb
   returns to flight law; nose and main wheels on the ground reset to
   takeoff law. Full stick reaches about 10.5 degrees angle of attack in
-  flight law (the same as the original elevator) and 8 in takeoff and
-  pattern law. Mid-stick is gentler than the original.
+  flight law and 8 in takeoff and pattern law.
 - **Top speed**: Jolt's `max_linear_velocity` is 12,000 m/s (default 500).
-  With the stock thrust model (afterburner reserve spent on takeoff), a
-  test pilot holding about 18 kPa dynamic pressure passed Mach 5 at 13
-  minutes and Mach 7 at 18 minutes, at 43.7 km and 1,190 km downrange.
-  With the afterburner spent, a unit makes about 12,000 lbf up there.
-  Keeping it lit continuously (test only) reached Mach 7 in about 9
-  minutes. Mach uses the standard-atmosphere speed of sound.
+  At full throttle, a test pilot holding about 18 kPa dynamic pressure
+  passed Mach 5 at about 6 minutes and Mach 7 at about 8, at 43.4 km and
+  495 km downrange. Up there a unit makes about 21,000 lbf, because ABEP
+  has little air to work with. Mach uses the standard-atmosphere speed of
+  sound.
 - **Stability**: above density x airspeed = 250 the aero forces are
   sub-stepped. Without that, dives back into dense air blew up numerically.
 - **Floating origin** (`floating_origin.gd`): the world re-centers on the
@@ -235,6 +310,9 @@ simplified guessing game:
   that stores positions across frames must use `to_world()`.
 - **Terrain collision** is one mesh for the whole grid. One body per tile
   snagged the wheels at tile seams and threw the nose around.
+  `get_height_at()` gives the height of these triangles. It used to give
+  the smooth noise between them, which on some hillsides made the
+  below-ground safety reset catch a resting aircraft again and again.
 
 ## Data collection (flight-test framing)
 
@@ -248,15 +326,27 @@ enough that it doesn't turn into a second project.
 
 ## Controls, audio, and cinematics tooling
 
-- **HOTAS input** (`godot/scripts/aircraft_control.gd`): reads a
-  connected joystick/throttle (tuned for a Thrustmaster T.16000M FCS +
-  TWCS Throttle pair -- stick on device 0, throttle on device 1),
-  falling back to keyboard when nothing's connected. Joystick axis
-  numbering isn't standardized across OS/driver combinations, so exact
-  axis indices are the one thing here that's a documented best guess,
-  not a verified fact -- press F12 in-game to print every connected
-  joypad's live axis values and adjust the constants at the top of that
-  script if a control feels backwards or unresponsive.
+- **HOTAS input** (`godot/scripts/hotas_input.gd`): a Thrustmaster
+  T.16000M FCS stick and TWCS Throttle, found by USB ID because Windows
+  numbers them in either order. SDL's built-in mappings hide the stick's
+  twist and the TWCS throttle lever, so `src/hotas_mappings.cpp` replaces
+  them when the extension loads, before SDL starts. The axes were recorded
+  from the hardware: stick roll, pitch (pull back for nose up) and twist
+  rudder, and the TWCS lever for throttle. With no TWCS, the stick's base
+  slider is the throttle. The throttle starts at idle until the lever
+  first moves (SDL reads an untouched axis as mid-travel), and W/S adjust
+  it while the lever is still. Roll and twist are softened around center
+  (50% and 60% expo; full deflection still gives full control), and the
+  twist has a 15% deadzone. The stick's hat trims pitch. The HUD's STICK
+  line shows the pitch, roll and yaw the flight computer receives from the
+  pilot (before trim), and warns when the throttle is connected but the
+  stick is not. Other joysticks and gamepads fly pitch, roll and rudder
+  from their first three axes; otherwise the keyboard does. F12 prints
+  every joypad's axes and pressed buttons to the console and game log.
+- **Attitude indicator** (`godot/scripts/attitude_indicator.gd`): at the
+  bottom center of the HUD, with an artificial horizon, a pitch ladder
+  every 5 degrees, a bank scale to 60 degrees, and pitch and bank in
+  numbers. The re-entry panel sits to its right.
 - **Procedural audio** (`src/audio_controller.h/.cpp`,
   `HelgaAudioController`): wind and engine/scramjet sound are
   synthesized directly as PCM samples in C++ via
@@ -265,7 +355,10 @@ enough that it doesn't turn into a second project.
   rises with airspeed), an oscillator-plus-noise blend for the engine
   that shifts toward a rougher "scramjet" character above ~150 m/s. No
   audio assets required; recorded samples can be layered in later for
-  extra fidelity.
+  extra fidelity. Each generator playback keeps its own stream alive:
+  Godot mixes a playback once more after its player is freed, and a
+  generator playback only holds a plain pointer to its stream, so without
+  this, reloading the flight scene could crash.
 - **Cameras** (`godot/scripts/camera_rig.gd`,
   `godot/scripts/ground_tracking_camera.gd`): a switchable rig (default
   key: C) cycling chase / cockpit / ground-tracking views. The ground

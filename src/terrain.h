@@ -89,6 +89,23 @@ private:
     StaticBody3D *ground_body = nullptr;
     CollisionShape3D *ground_collision = nullptr;
 
+    // Ground from the edge of the near grid out toward the horizon, so
+    // clear weather doesn't show the near grid's edge. Drawn only, with one
+    // vertex per chunk corner: the near grid moves with the aircraft, so
+    // nothing can reach it.
+    MeshInstance3D *distant_mesh = nullptr;
+    int distant_radius = 48;           // chunks out from the center cell: about 38 km
+
+    // Its corner samples, kept between rebuilds: a corner keeps the same slot
+    // while it stays in view, so only corners coming into view are sampled.
+    struct DistantCorner {
+        Vector2i cell;
+        bool has_cell = false;
+        float height = 0.0f;
+        Vector3 normal;
+    };
+    std::vector<DistantCorner> distant_corners;
+
     // True world position = scene position + this offset. Doubles, so it
     // stays exact however far the aircraft has travelled.
     double origin_offset_x = 0.0;
@@ -109,11 +126,13 @@ private:
     double flatten_blend_m = 1500.0;   // ramps to full relief over this additional distance
     double hide_above_altitude_m = 30000.0;
 
-    double height_at(double world_x, double world_z) const;
+    double height_at(double world_x, double world_z) const; // noise sample, for grid vertices
+    double surface_height_at(double world_x, double world_z) const; // the triangles between them
     Vector3 scene_position_of_cell(const Vector2i &cell) const;
     void build_chunk(Chunk &chunk, const Vector2i &cell);
     void rebuild_grid();
     void rebuild_collision();
+    void rebuild_distant();
 
 protected:
     static void _bind_methods();
@@ -143,10 +162,12 @@ public:
     double get_hide_above_altitude_m() const { return hide_above_altitude_m; }
     void set_hide_above_altitude_m(double v) { hide_above_altitude_m = v; }
 
-    // Exposed for test harnesses / debug tooling -- not used by any
-    // gameplay system (see the FSM-altitude note above, this is
-    // deliberately never fed back into physics/FSM).
-    double get_height_at(double scene_x, double scene_z) const { return height_at(scene_x + origin_offset_x, scene_z + origin_offset_z); }
+    // Height of the ground surface, exactly as drawn and collided with. Used
+    // by aircraft_control.gd's below-ground recovery, pitch_law.gd and
+    // orbit_camera.gd. It must not return the smooth noise value: that made
+    // the recovery treat an aircraft on its wheels as underground and reset
+    // it about once a second, so it stayed stuck on the hillside.
+    double get_height_at(double scene_x, double scene_z) const { return surface_height_at(scene_x + origin_offset_x, scene_z + origin_offset_z); }
 
     // Everything in the scene has just moved by p_shift (horizontal only).
     void shift_origin(const Vector3 &p_shift);

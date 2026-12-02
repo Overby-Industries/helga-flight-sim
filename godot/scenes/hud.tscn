@@ -1,6 +1,7 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/attitude_indicator.gd" id="2"]
 
 [sub_resource type="Theme" id="Theme_hud"]
 default_font_size = 16
@@ -74,13 +75,29 @@ text = "PITCH  TAKEOFF"
 unique_name_in_owner = true
 text = "GEAR DOWN"
 
+[node name="WowLabel" type="Label" parent="Root/Instruments"]
+unique_name_in_owner = true
+text = "WOW  AIR"
+
+[node name="SpoilerLabel" type="Label" parent="Root/Instruments"]
+unique_name_in_owner = true
+text = "SPLR  STOWED"
+
+[node name="StickLabel" type="Label" parent="Root/Instruments"]
+unique_name_in_owner = true
+text = "STICK P  +0 R  +0 Y  +0"
+
+[node name="TrimLabel" type="Label" parent="Root/Instruments"]
+unique_name_in_owner = true
+text = "TRIM  0%"
+
 [node name="ThrustLabel" type="Label" parent="Root/Instruments"]
 unique_name_in_owner = true
 text = "THRUST    0 kN"
 
-[node name="PowerLabel" type="Label" parent="Root/Instruments"]
+[node name="AfterburnerLabel" type="Label" parent="Root/Instruments"]
 unique_name_in_owner = true
-text = "PWR  100%"
+text = "A/B  OFF"
 
 [node name="OrbitalVelocityLabel" type="Label" parent="Root/Instruments"]
 unique_name_in_owner = true
@@ -132,6 +149,20 @@ horizontal_alignment = 2
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(1.0, 0.9, 0.3, 1)
 
+[node name="AttitudeIndicator" type="Control" parent="Root"]
+unique_name_in_owner = true
+clip_contents = true
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -110.0
+offset_top = -264.0
+offset_right = 110.0
+offset_bottom = -44.0
+mouse_filter = 2
+script = ExtResource("2")
+
 [node name="ReentryPanel" type="VBoxContainer" parent="Root"]
 unique_name_in_owner = true
 visible = false
@@ -139,9 +170,9 @@ anchor_left = 0.5
 anchor_right = 0.5
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = -140.0
+offset_left = 126.0
 offset_top = -176.0
-offset_right = 140.0
+offset_right = 406.0
 offset_bottom = -44.0
 theme_override_constants/separation = 4
 
@@ -194,11 +225,11 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -360.0
+offset_left = -460.0
 offset_top = -34.0
-offset_right = 360.0
+offset_right = 460.0
 offset_bottom = -10.0
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(1, 1, 1, 0.7)
-text = "C: Camera    F: Flaps    G: Gear    T: Readback    O: Autopilot    R: Record    P: Replay    F12: HOTAS Debug    Esc: Menu"
+text = "C: Camera    F: Flaps    G: Gear    Stick hat: Trim    T: Readback    O: Autopilot    R: Record    P: Replay    F12: HOTAS Debug    Esc: Menu"
 horizontal_alignment = 1

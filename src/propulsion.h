@@ -15,16 +15,17 @@
 //      HelgaAerodynamics' own atmosphere model (0-80km per the site;
 //      falls out naturally from the same exponential falloff rather
 //      than a hard cutoff).
-//   2. MHD-Lorentz rail accelerator -- dual-mode: in boost mode it
-//      accelerates onboard ionic liquid propellant through magnetic
-//      rails for thrust that doesn't care about ambient air at all
-//      (works to orbit and beyond); in generation mode (low/cruise
-//      throttle) it reverses to recharge the power reserve instead of
-//      producing thrust.
+//   2. MHD-Lorentz rail accelerator -- accelerates onboard ionic liquid
+//      propellant through magnetic rails for thrust that doesn't care
+//      about ambient air at all (works to orbit and beyond).
 //   3. IL afterburner -- injects ionic liquid into the MHD exhaust for
-//      a big extra kick during launch and orbital insertion, at the
-//      cost of draining the power reserve MHD generation mode fills
-//      back up. Disabled once the reserve runs dry.
+//      a big extra kick during launch and orbital insertion. It lights
+//      above afterburner_throttle_threshold and stays lit for as long as
+//      the throttle stays there.
+//      In the published design, an MHD generation mode charges a power
+//      reserve that the afterburner drains. The sim deliberately leaves
+//      that limit out: with it, thrust faded away about 8 s after full
+//      throttle, which in flight read as losing power for no reason.
 //   4. Solar wind capture -- electromagnetic sail collection, real but
 //      vanishingly small this close to Earth; included for HUD/flavor
 //      completeness rather than meaningful thrust in this sim's
@@ -39,7 +40,7 @@
 // between ABEP, MHD-Lorentz and afterburner is also this sim's own
 // tuning. Because ABEP tapers with air density, outside the atmosphere a
 // unit delivers about 21,000 lbf with the afterburner lit and 12,000
-// without it (about 21,000 at sea level once the reserve is spent).
+// without it.
 //
 // The four properties below (abep/mhd/il_afterburner max thrust) are
 // totals for all four units. Each unit applies its quarter at its own
@@ -81,10 +82,6 @@ private:
 
     double atmosphere_scale_height = 8500.0; // meters, matches HelgaAerodynamics
 
-    double power_reserve = 1.0; // 0..1, drained by afterburner use, refilled by MHD generation mode
-    double afterburner_drain_per_second = 0.12;
-    double generation_recharge_per_second = 0.08;
-
     double abep_thrust = 0.0;
     double mhd_thrust = 0.0;
     double afterburner_thrust = 0.0;
@@ -117,7 +114,6 @@ public:
         }
         return (abep_thrust + mhd_thrust + afterburner_thrust) / ENGINE_COUNT;
     }
-    double get_power_reserve() const { return power_reserve; }
     bool is_afterburner_active() const { return afterburner_thrust > 0.0; }
 
     double get_abep_max_thrust_newtons() const { return abep_max_thrust_newtons; }

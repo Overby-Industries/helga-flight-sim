@@ -24,19 +24,20 @@ extends Node3D
 @export var extend_seconds: float = 4.0
 
 ## Height of the wheel bottoms in aircraft space: the bottom of main.tscn's
-## wheel collision spheres.
-const GROUND_Y := -2.6
+## wheel collision spheres. The gear is tall enough that the tail clears the
+## ground up to about 9.9 degrees of pitch.
+const GROUND_Y := -3.2
 const DOOR_PHASE := 0.25 ## share of the cycle spent moving the doors
 
 ## Per-leg layout. bay is Rect2(x offset from leg, z offset from leg,
 ## width, length).
 const NOSE_SPEC := {
 	"wheel_radius": 0.4, "wheel_width": 0.26, "wheel_spacing": 0.36, "axle_offsets": [0.0],
-	"strut_radius": 0.11, "trunnion_half": 0.5, "bay": Rect2(-0.7, -2.45, 1.4, 3.0), "skin_max_y": -0.8, "ceiling_y": 0.2,
+	"strut_radius": 0.11, "trunnion_half": 0.5, "bay": Rect2(-0.7, -3.05, 1.4, 3.6), "skin_max_y": -0.8, "ceiling_y": 0.2,
 }
 const MAIN_SPEC := {
 	"wheel_radius": 0.45, "wheel_width": 0.3, "wheel_spacing": 0.42, "axle_offsets": [-0.55, 0.55],
-	"strut_radius": 0.15, "trunnion_half": 0.26, "bay": Rect2(-0.685, -2.86, 1.37, 3.9), "skin_max_y": -0.74, "ceiling_y": -0.45,
+	"strut_radius": 0.15, "trunnion_half": 0.26, "bay": Rect2(-0.685, -3.46, 1.37, 4.5), "skin_max_y": -0.74, "ceiling_y": -0.45,
 }
 
 var _legs: Array[Node3D] = []

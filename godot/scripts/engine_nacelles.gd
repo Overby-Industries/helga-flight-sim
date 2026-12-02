@@ -5,6 +5,10 @@ extends Node3D
 ## nozzle with centre plug, and exhaust plume. Layout follows the pilot's
 ## sketches (top view: four nozzles in two pairs; engine diagram: spike,
 ## louvers, splitter plate, MHD core, ABEP thrusters, IL afterburner).
+## The nozzles stay at the tail; LIP_Z sets how far forward the nacelles
+## reach, with the inlet spike tips at the middle of the wing (station 9.5,
+## halfway between its root leading edge and the trailing edge). Changing
+## the length moves the center of mass: see docs/DESIGN.md.
 ##
 ## Thrust itself is computed in src/propulsion.cpp; this node only reads
 ## it. Coordinates are in the aircraft's own space (forward = -Z).
@@ -23,13 +27,13 @@ extends Node3D
 @export var axis_height: float = 0.35
 
 @export_group("Inlet spike")
-@export var spike_tip_forward_z: float = -7.9
+@export var spike_tip_forward_z: float = 9.5
 @export var spike_travel: float = 0.9 ## metres the spike retracts aft
 @export var spike_start_mach: float = 1.6 ## begins retracting
 @export var spike_end_mach: float = 5.0 ## fully aft
 @export var spike_rate: float = 0.35 ## fraction of full travel per second
 
-const LIP_Z := -5.35
+const LIP_Z := 12.05
 const EXIT_Z := 20.4
 const LOUVER_OPEN_DEG := 28.0
 
@@ -96,6 +100,23 @@ func _process(delta: float) -> void:
 
 	_update_exhaust()
 
+## Outer radius of a nacelle along its length, as (station z, radius), from
+## the end of the lip back to the nozzle.
+static func cowl_profile() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(LIP_Z + 0.25, 0.95), Vector2(LIP_Z + 0.6, 1.01), Vector2(LIP_Z + 1.1, 1.055),
+		Vector2(LIP_Z + 1.7, 1.075), Vector2(17.5, 1.075), Vector2(18.0, 1.03),
+	])
+
+static func aft_profile() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(18.0, 1.03), Vector2(19.1, 1.05), Vector2(19.2, 1.0), Vector2(EXIT_Z, 0.93),
+	])
+
+## Front and back (z) of the web between the two units of a pair.
+static func pair_web_span() -> Vector2:
+	return Vector2(LIP_Z + 1.6, 17.75)
+
 ## Mach number of the aircraft at its current altitude.
 func get_mach() -> float:
 	if _aerodynamics == null:
@@ -143,31 +164,28 @@ func _build_unit(x: float) -> void:
 	add_child(unit)
 
 	# Outer cowl and polished lip.
-	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(LIP_Z + 0.25, 0.95), Vector2(-4.4, 1.01), Vector2(-2.6, 1.06),
-		Vector2(0.0, 1.075), Vector2(14.0, 1.075), Vector2(18.0, 1.03),
-	]), _skin))
+	unit.add_child(HelgaMeshShapes.lathe(cowl_profile(), _skin))
 	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
 		Vector2(LIP_Z + 0.3, 0.86), Vector2(LIP_Z, 0.90), Vector2(LIP_Z + 0.25, 0.95),
 	]), _lip))
 	# Intake duct, closed off by the compressor-face disc.
 	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(LIP_Z + 0.3, 0.86), Vector2(-3.6, 0.9), Vector2(-1.6, 0.86), Vector2(-1.6, 0.0),
+		Vector2(LIP_Z + 0.3, 0.86), Vector2(LIP_Z + 1.75, 0.9), Vector2(LIP_Z + 3.75, 0.86),
+		Vector2(LIP_Z + 3.75, 0.0),
 	]), _dark))
 
 	# Aft end: ABEP ion-thruster band, afterburner ring, nozzle petals.
-	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(18.0, 1.03), Vector2(19.1, 1.05), Vector2(19.2, 1.0),
-		Vector2(EXIT_Z, 0.93), Vector2(EXIT_Z, 0.86), Vector2(19.0, 0.82),
-	]), _hot))
-	for band_z in [12.0, 13.2, 14.4]:
+	var aft := aft_profile()
+	aft.append_array([Vector2(EXIT_Z, 0.86), Vector2(19.0, 0.82)])
+	unit.add_child(HelgaMeshShapes.lathe(aft, _hot))
+	for band_z in [16.1, 16.6, 17.1]:
 		unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-			Vector2(band_z, 1.076), Vector2(band_z + 0.06, 1.095),
-			Vector2(band_z + 0.55, 1.095), Vector2(band_z + 0.61, 1.076),
+			Vector2(band_z, 1.076), Vector2(band_z + 0.05, 1.095),
+			Vector2(band_z + 0.35, 1.095), Vector2(band_z + 0.4, 1.076),
 		]), _metal))
-	# MHD core coil band.
+	# MHD core coil band, just aft of the intake louvers.
 	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(4.0, 1.076), Vector2(4.1, 1.1), Vector2(5.9, 1.1), Vector2(6.0, 1.076),
+		Vector2(15.0, 1.076), Vector2(15.08, 1.1), Vector2(15.82, 1.1), Vector2(15.9, 1.076),
 	]), _coil))
 
 	# Glowing throat and the centre plug (Lorentz channel body).
@@ -197,15 +215,16 @@ func _build_unit(x: float) -> void:
 	_build_plume(unit)
 
 ## Rows of intake louvers just aft of the lip, each hinged at its front
-## edge so it can open outward. Placed around the top and underside, plus
-## the outboard face of the outer units, where they are not buried
-## against a neighbouring nacelle.
+## edge so it can open outward. Placed around the top, plus the outboard
+## face of the outer units, where they are not buried against a
+## neighbouring nacelle. None underneath: the units sit partly sunk into
+## the wing, and louvers there would poke through its underside.
 func _build_louvers(unit: Node3D) -> void:
-	var angles: Array[float] = [62.0, 90.0, 118.0, 250.0, 290.0]
+	var angles: Array[float] = [62.0, 90.0, 118.0]
 	if absf(unit.position.x) > 5.0:
 		angles.append_array([0.0, 30.0] if unit.position.x > 0.0 else [180.0, 150.0])
 	for angle_deg in angles:
-		for row_z in [-3.9, -3.15]:
+		for row_z in [LIP_Z + 1.45, LIP_Z + 2.2]:
 			var angle := deg_to_rad(angle_deg)
 			var radial := Vector3(cos(angle), sin(angle), 0.0)
 			var radius := 1.065
@@ -255,8 +274,8 @@ void fragment() {
 	_plume_materials.append(mat)
 
 ## Mounting structure on each side: boundary-layer splitter plate standing
-## off the fuselage ahead of the inner intake, and the webs that carry
-## both nacelles back to the body.
+## off the fuselage ahead of the inner intake, and the web between the two
+## nacelles.
 func _build_structure() -> void:
 	for side in [-1.0, 1.0]:
 		var inner := 0.0
@@ -269,7 +288,7 @@ func _build_structure() -> void:
 		# Splitter plate: reaches ahead of the cowl lip, with a diverter
 		# gap between it and the fuselage.
 		add_child(HelgaMeshShapes.box(Vector3(0.07, 1.7, 2.4), Vector3(side * (inner - 1.06), axis_height, LIP_Z + 0.5), _metal))
-		# Pylon/web from inside the fuselage skin out to the inner unit.
-		add_child(HelgaMeshShapes.box(Vector3(1.7, 0.16, 14.0), Vector3(side * (inner - 1.75), axis_height - 0.2, 3.0), _skin))
-		# Web between the two units of the pair.
-		add_child(HelgaMeshShapes.box(Vector3(outer - inner - 1.5, 0.5, 21.5), Vector3(side * (inner + outer) * 0.5, axis_height, 7.0), _skin))
+		# Web between the two units of the pair. The units ride partly sunk
+		# into the wing, which carries them back to the body.
+		var web := pair_web_span()
+		add_child(HelgaMeshShapes.box(Vector3(outer - inner - 1.5, 0.5, web.y - web.x), Vector3(side * (inner + outer) * 0.5, axis_height, (web.x + web.y) * 0.5), _skin))

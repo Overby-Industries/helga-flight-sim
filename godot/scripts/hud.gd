@@ -77,9 +77,27 @@ func _process(_delta: float) -> void:
 	%AltitudeLabel.text = "ALT  %6.1f m" % altitude
 	%VSpeedLabel.text = "V/S  %+5.1f m/s" % vertical_speed
 	%AoaLabel.text = "AOA  %+5.1f deg" % aoa
+	%AttitudeIndicator.set_attitude(aircraft.global_transform.basis)
 	%HeadingLabel.text = "HDG  %03d" % int(_heading_degrees())
 	%ThrottleLabel.text = "THR  %3d%%" % int(aircraft.throttle * 100.0)
-	%FlapsLabel.text = "FLP  %3d%%" % int(aerodynamics.flaps * 100.0)
+	%FlapsLabel.text = "FLP  %3d%%%s" % [int(aerodynamics.flaps * 100.0), "  SLATS" if aerodynamics.flaps > 0.0 else ""]
+	if aircraft.weight_on_wheels != null:
+		%WowLabel.text = "WOW  GROUND" if aircraft.weight_on_wheels.on_ground() else "WOW  AIR"
+	var spoilers_up := aerodynamics.spoilers > 0.01
+	%SpoilerLabel.text = "SPLR  UP" if spoilers_up else "SPLR  STOWED"
+	%SpoilerLabel.modulate = Color(1.0, 0.65, 0.2) if spoilers_up else Color.WHITE
+	# What the stick is sending, so a drifting twist or a dropped USB link shows.
+	if aircraft.hotas != null and aircraft.hotas.is_present() and not aircraft.hotas.has_stick():
+		%StickLabel.text = "STICK NOT CONNECTED"
+		%StickLabel.modulate = Color(1.0, 0.3, 0.2)
+	else:
+		%StickLabel.text = "STICK P%+4d R%+4d Y%+4d" % [roundi(aircraft.pilot_pitch * 100.0), roundi(aircraft.pilot_roll * 100.0), roundi(aircraft.pilot_yaw * 100.0)]
+		%StickLabel.modulate = Color.WHITE
+	var trim := roundi(aircraft.pitch_trim * 100.0)
+	if trim == 0:
+		%TrimLabel.text = "TRIM  0%"
+	else:
+		%TrimLabel.text = "TRIM  %d%% NOSE %s" % [absi(trim), "UP" if trim > 0 else "DOWN"]
 	if pitch_law != null:
 		%PitchLawLabel.text = pitch_law.get_status_text()
 
@@ -93,7 +111,9 @@ func _process(_delta: float) -> void:
 
 	if propulsion != null:
 		%ThrustLabel.text = "THRUST %4d kN" % int(propulsion.get_total_thrust() / 1000.0)
-		%PowerLabel.text = "PWR  %3d%%" % int(propulsion.get_power_reserve() * 100.0)
+		var lit := propulsion.is_afterburner_active()
+		%AfterburnerLabel.text = "A/B  ON" if lit else "A/B  OFF"
+		%AfterburnerLabel.modulate = Color(1.0, 0.65, 0.2) if lit else Color.WHITE
 
 	if gravity != null and flight_computer != null:
 		var orbit_relevant := flight_computer.get_current_state() in ORBITAL_VELOCITY_RELEVANT_STATES

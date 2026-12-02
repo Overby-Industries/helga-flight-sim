@@ -2,18 +2,19 @@ class_name HelgaPitchLaw
 extends Node
 ## Fly-by-wire pitch law: how far the stick moves the elevator.
 ##
-## Takeoff and pattern law: the elevator travels only as far as it still
-## adds pitch. With the full travel, full stick stalled the tail and the
-## jet stayed on the runway; in the pattern, the same thing would cost
-## lift in the flare.
+## Takeoff and pattern law: a shorter elevator travel, for a measured
+## rotation on takeoff and in the flare. Full stick reaches about 8 degrees
+## angle of attack.
 ##
 ## Flight law: adds the full travel, read from the aero surfaces' own
 ## settings in main.tscn, for a higher angle of attack (high-angle flight
-## and reentry). The extra travel comes in progressively toward full stick
-## (cubically), so small stick movements feel the same in every law and
-## switching doesn't move the nose around trim. Full stick in flight law is
-## exactly the full travel. As with any stalled tail, pulling the last part
-## of the stick then gives less lift, not more.
+## and reentry): about 10.5 degrees at full stick. The extra travel comes in
+## progressively toward full stick (cubically), so small stick movements
+## feel the same in every law and switching doesn't move the nose around
+## trim. Full stick in flight law is exactly the full travel.
+##
+## Both travels are set for the balance point and tail trim in main.tscn
+## (see docs/DESIGN.md); moving either means retuning them.
 ##
 ## Modes, much like an airliner's flight-control laws:
 ##  * TAKEOFF: from the runway through the initial climb.
@@ -42,8 +43,8 @@ enum Mode { TAKEOFF, FLIGHT, PATTERN }
 @export var tail_path: NodePath
 
 @export_group("Takeoff and pattern travel")
-@export var takeoff_tail_travel: float = 0.49 ## radians at full stick
-@export var takeoff_wing_gain: float = -0.105 ## wing surfaces' elevator_gain
+@export var takeoff_tail_travel: float = 0.275 ## radians at full stick
+@export var takeoff_wing_gain: float = -0.06 ## wing surfaces' elevator_gain
 ## How sharply flight law's extra travel comes in toward full stick.
 @export var extra_travel_curve: float = 3.0
 
@@ -68,7 +69,7 @@ enum Mode { TAKEOFF, FLIGHT, PATTERN }
 @export var release_per_second: float = 0.25
 
 ## Height of the aircraft origin above its wheels' lowest point.
-const WHEEL_DROP_M := 2.6
+const WHEEL_DROP_M := 3.2
 
 var mode: Mode = Mode.TAKEOFF
 ## How much of flight law is blended in: 0 = none, 1 = all.

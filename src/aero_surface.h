@@ -63,6 +63,7 @@ private:
     double leading_edge_flap_gain = 0.0;     // 0..1, how much of this surface is LE flap/slat
     double trailing_edge_flap_gain = 0.0;    // 0..1, how much of this surface is TE flap
     double yaw_drag_coefficient = 0.6;        // added Cd at full clamshell deployment
+    double spoiler_gain = 0.0;               // 0..1, how much of this surface the spoilers cover
 
 protected:
     static void _bind_methods();
@@ -89,8 +90,13 @@ public:
     // yaw_drag_gain); it cannot be folded into the same additive mix
     // used for elevator/aileron/rudder side-force since drag can't go
     // negative.
+    // spoiler_deflection: 0..1 ground spoilers. On the part of a surface
+    // they cover (spoiler_gain) they spill lift and add drag.
     // Returns the aerodynamic force on this surface, in the same local frame.
-    Vector3 compute_force(const Vector3 &local_wind, double air_density, double control_input, double flap_deflection = 0.0, double rudder_input = 0.0) const;
+    Vector3 compute_force(const Vector3 &local_wind, double air_density, double control_input, double flap_deflection = 0.0, double rudder_input = 0.0, double spoiler_deflection = 0.0) const;
+
+    double get_spoiler_gain() const { return spoiler_gain; }
+    void set_spoiler_gain(double p_value) { spoiler_gain = p_value; }
 
     double get_elevator_gain() const { return elevator_gain; }
     void set_elevator_gain(double p_value) { elevator_gain = p_value; }
