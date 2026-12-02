@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/aircraft_control.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2"]
@@ -20,6 +20,8 @@
 [ext_resource type="Script" path="res://scripts/pitch_law.gd" id="18"]
 [ext_resource type="Script" path="res://scripts/weight_on_wheels.gd" id="19"]
 [ext_resource type="Script" path="res://scripts/control_surfaces.gd" id="20"]
+[ext_resource type="Script" path="res://scripts/runway.gd" id="21"]
+[ext_resource type="Script" path="res://scripts/windsock.gd" id="22"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_airframe"]
 points = PackedVector3Array(0, -0.6, -18.3, -1.2, -1.15, -15, 1.2, -1.15, -15, -2.5, -1.15, -6, 2.5, -1.15, -6, -2.8, -1.15, 17, 2.8, -1.15, 17, -1.5, -1.2, 19.2, 1.5, -1.2, 19.2, 0, -0.78, 22.9, 0, 1.2, -16, -2, 2.8, -8, 2, 2.8, -8, -3, 1, 6, 3, 1, 6, -2.8, 0, 17, 2.8, 0, 17, 0, 0, 22.9)
@@ -56,6 +58,13 @@ follow_target_path = NodePath("../HelgaAircraft")
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
 mesh = SubResource("PlaneMesh_ground")
 surface_material_override/0 = SubResource("StandardMaterial3D_ground")
+
+[node name="Runway" type="MeshInstance3D" parent="Ground"]
+script = ExtResource("21")
+
+[node name="Windsock" type="Node3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45, 0, -140)
+script = ExtResource("22")
 
 [node name="HelgaAircraft" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 0)
@@ -258,6 +267,7 @@ reentry_system_path = NodePath("../HelgaAircraft/ReentrySystem")
 comms_controller_path = NodePath("../CommsController")
 gravity_path = NodePath("../HelgaAircraft/Gravity")
 autopilot_path = NodePath("../HelgaAircraft/Autopilot")
+floating_origin_path = NodePath("../FloatingOrigin")
 
 [node name="PauseMenu" parent="." instance=ExtResource("6")]
 replay_controller_path = NodePath("../ReplayController")

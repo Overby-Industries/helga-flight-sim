@@ -124,6 +124,16 @@ simplified guessing game:
   set** -- this is not a full ATC simulator, just enough exchanges to
   make taxi-out, departure, and arrival feel like real flying instead
   of a menu.
+- **Spoken** (`radio_voice.gd`): each call is read aloud by the
+  computer's own text-to-speech voices (Windows' on Windows), one voice
+  for the controllers and another for Helga's readback, which plays when
+  T is pressed. Numbers are spoken digit by digit ("two seven"). Calls
+  queue as on one frequency, pause with the game and stop on leaving the
+  flight. With no English voice installed the comms are text only. The
+  speech plays outside the game's audio mix, so there is no radio effect.
+- The taxi call comes when the throttle first opens and the takeoff
+  clearance when it passes 90%, so going straight to full throttle
+  brings both back to back.
 
 ## Flight dynamics fidelity target
 
@@ -343,22 +353,47 @@ enough that it doesn't turn into a second project.
   stick is not. Other joysticks and gamepads fly pitch, roll and rudder
   from their first three axes; otherwise the keyboard does. F12 prints
   every joypad's axes and pressed buttons to the console and game log.
+- **Missing flight model**: opening the exe from inside the downloaded
+  zip unpacks only the exe, without the extension library. The main menu
+  checks that the library loaded and, if not, says to extract the zip
+  instead of crashing on the way into the flight.
 - **Attitude indicator** (`godot/scripts/attitude_indicator.gd`): at the
   bottom center of the HUD, with an artificial horizon, a pitch ladder
   every 5 degrees, a bank scale to 60 degrees, and pitch and bank in
   numbers. The re-entry panel sits to its right.
+- **Compass and HSI** (`compass_tape.gd`, `hsi.gd`, `navigation.gd`):
+  the runway heading, -Z, reads 270, so it matches ATC's Runway 27 (+X is
+  north). A heading strip sits above the attitude indicator, with a
+  diamond toward the field. The HSI sits to its left: a heading-up card,
+  the Runway 27 course arrow with an ILS-style localizer needle (2.5
+  degrees full scale) and TO/FROM, a 3 degree glideslope on approach
+  (within 30 km and 8 degrees of the centreline, 0.7 degrees full scale),
+  and a needle, distance and bearing to the field (hidden within 100 m).
+  There are no course or heading knobs.
+- **Runway 27/09** (`runway.gd`): concrete, 3 km by 60 m, centred on the
+  world origin, with the instruments' aiming point 300 m past each
+  threshold. Slabs with joints, tyre marks, and white markings edged in
+  black: numbers, threshold stripes, centreline, side stripes, aiming
+  point and touchdown zone bars, all painted into one texture. It is
+  looks only; the wheels roll on the terrain collision underneath. The
+  aircraft starts at the middle, with 1.5 km ahead.
+- **Windsock** (`windsock.gd`): on a mast 45 m left of the runway, ahead
+  of the start. The sim has no wind (the tower calls it calm), so it hangs
+  and stirs a little; it has no collision.
 - **Procedural audio** (`src/audio_controller.h/.cpp`,
-  `HelgaAudioController`): wind and engine/scramjet sound are
-  synthesized directly as PCM samples in C++ via
-  `AudioStreamGenerator`, driven every frame by real airspeed/throttle
-  rather than pre-recorded loops -- filtered noise for wind (cutoff
-  rises with airspeed), an oscillator-plus-noise blend for the engine
-  that shifts toward a rougher "scramjet" character above ~150 m/s. No
-  audio assets required; recorded samples can be layered in later for
-  extra fidelity. Each generator playback keeps its own stream alive:
-  Godot mixes a playback once more after its player is freed, and a
-  generator playback only holds a plain pointer to its stream, so without
-  this, reloading the flight scene could crash.
+  `HelgaAudioController`): wind and engine sound are synthesized directly
+  as PCM samples in C++ via `AudioStreamGenerator`, driven every frame by
+  airspeed, air density, throttle and the afterburner, with no audio
+  assets. The wind is filtered noise whose cutoff rises with airspeed.
+  The engines are an ordinary jet (exhaust roar, turbine whine and fan
+  buzz, spooling over 1-2 s) that gives way to a rocket roar with crackle
+  for the afterburner and as the air thins. Measured in the game's mix:
+  about -33 dB at idle, -21 at 80% throttle and -13 with the afterburner.
+  The controller reads propulsion itself; before, nothing handed it the
+  throttle and the engines were silent. Each generator playback keeps its
+  own stream alive: Godot mixes a playback once more after its player is
+  freed, and a generator playback only holds a plain pointer to its
+  stream, so without this, reloading the flight scene could crash.
 - **Cameras** (`godot/scripts/camera_rig.gd`,
   `godot/scripts/ground_tracking_camera.gd`): a switchable rig (default
   key: C) cycling chase / cockpit / ground-tracking views. The ground

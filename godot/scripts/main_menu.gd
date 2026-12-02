@@ -4,9 +4,23 @@ extends Control
 func _ready() -> void:
 	%StartButton.pressed.connect(_on_start_pressed)
 	%QuitButton.pressed.connect(_on_quit_pressed)
+	# The flight model is a library beside the .exe. Running the .exe from
+	# inside the downloaded zip unpacks only the .exe, and flying without the
+	# library crashes.
+	if not ClassDB.class_exists(&"HelgaAerodynamics"):
+		_report_missing_flight_model()
+		return
 	%StartButton.grab_focus()
 	if OS.get_cmdline_user_args().has("--smoke-test"):
 		_run_smoke_test()
+
+func _report_missing_flight_model() -> void:
+	push_error("The flight model library did not load. Extract the whole zip before running the game.")
+	%MissingFilesLabel.show()
+	%StartButton.hide()
+	%QuitButton.grab_focus()
+	if OS.get_cmdline_user_args().has("--smoke-test"):
+		get_tree().quit(1)
 
 ## For deploy_to_itch.ps1: exported builds can't be given a scene on the
 ## command line, so this goes straight into the flight and logs that it is

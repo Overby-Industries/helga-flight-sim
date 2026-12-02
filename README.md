@@ -1,6 +1,6 @@
 # Project Helga (working title)
 
-[![Version](https://img.shields.io/badge/Version-1.0.4--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
+[![Version](https://img.shields.io/badge/Version-1.0.5--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
 [![Play on itch.io](https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio)](https://overby-industries.itch.io/project-helga-ssto-44-starlifter-ii-flight-simulator)
 
 A small, focused **flight simulator** built around Overby Industries'
@@ -70,17 +70,28 @@ propulsion units (movable inlet spikes), retractable gear in wheel-well
 bays, cockpit windscreens and moving control surfaces (clamshell
 flaperons, flaps, slats, spoilers and center tail). It flies from a
 Thrustmaster T.16000M FCS stick and TWCS throttle or from the keyboard,
-with an attitude indicator on the HUD. In scripted tests it takes off
-from the runway and reaches Mach 7. The preflight checklist, ATC comms,
-reentry system, replay and debrief screen are in the game. There are no
-wheel brakes or cockpit instruments yet, and orbit hasn't been reached in
-testing.
+with an attitude indicator, compass and HSI on the HUD, jet and rocket
+engine sound and spoken radio calls, from a concrete Runway 27 with a
+windsock. In scripted tests it takes off from the runway and reaches
+Mach 7. The preflight checklist, ATC comms, reentry system, replay and
+debrief screen are in the game. There are no wheel brakes or cockpit
+instruments yet, and orbit hasn't been reached in testing.
+
+## Playing the download
+
+Extract the whole zip first (right-click it, **Extract All**), then run
+`HelgaFlightSim.exe` from the extracted folder. Opening the exe from
+inside the zip unpacks only the exe, without the flight model.
 
 ## Flying it
 
 Complete the preflight checklist, throttle up, and ease back at about
 110-130 m/s. Retract the flaps after takeoff: with takeoff flaps out the
 aircraft tops out near 170 m/s, with landing flaps near 110.
+
+You take off on Runway 27, heading 270. To come back, follow the HSI: the
+cyan needle points to the field, and on final the green needle shows the
+runway centreline and the diamond on the right the 3 degree glide path.
 
 | Control | T.16000M FCS and TWCS | Keyboard |
 |---|---|---|
@@ -93,6 +104,9 @@ Keys: **F** flaps (up, takeoff, landing), **G** gear, **C** camera, **T**
 radio readback, **O** autopilot, **R** record, **P** replay, **F12**
 joystick debug, **Esc** menu. Another joystick or gamepad flies pitch,
 roll and yaw from its first three axes.
+
+ATC calls and your readbacks are spoken aloud with your computer's own
+text-to-speech voices.
 
 ## Getting started
 

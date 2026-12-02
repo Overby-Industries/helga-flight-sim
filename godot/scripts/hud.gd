@@ -18,7 +18,10 @@ extends CanvasLayer
 @export var comms_controller_path: NodePath
 @export var gravity_path: NodePath
 @export var autopilot_path: NodePath
+@export var floating_origin_path: NodePath
 
+var floating_origin: HelgaFloatingOrigin
+var _heading := 0.0
 var aircraft: HelgaAircraftControl
 var aerodynamics: HelgaAerodynamics
 var flight_computer: HelgaFlightComputer
@@ -60,6 +63,7 @@ func _ready() -> void:
 	gravity = get_node_or_null(gravity_path) as HelgaGravity
 	autopilot = get_node_or_null(autopilot_path) as HelgaAutopilot
 	comms_controller = get_node_or_null(comms_controller_path) as HelgaCommsController
+	floating_origin = get_node_or_null(floating_origin_path) as HelgaFloatingOrigin
 
 func _process(_delta: float) -> void:
 	if aircraft == null or aerodynamics == null:
@@ -78,7 +82,14 @@ func _process(_delta: float) -> void:
 	%VSpeedLabel.text = "V/S  %+5.1f m/s" % vertical_speed
 	%AoaLabel.text = "AOA  %+5.1f deg" % aoa
 	%AttitudeIndicator.set_attitude(aircraft.global_transform.basis)
-	%HeadingLabel.text = "HDG  %03d" % int(_heading_degrees())
+	_update_heading()
+	%HeadingLabel.text = "HDG  %s" % HelgaNavigation.bearing_text(_heading)
+	var world := aircraft.global_position
+	if floating_origin != null:
+		world = floating_origin.to_world(world)
+	var nav := HelgaNavigation.solve(world)
+	%CompassTape.set_values(_heading, nav.field_bearing_deg, nav.field_distance_m >= HelgaNavigation.FIELD_BEARING_MIN_M)
+	%Hsi.set_values(_heading, nav)
 	%ThrottleLabel.text = "THR  %3d%%" % int(aircraft.throttle * 100.0)
 	%FlapsLabel.text = "FLP  %3d%%%s" % [int(aerodynamics.flaps * 100.0), "  SLATS" if aerodynamics.flaps > 0.0 else ""]
 	if aircraft.weight_on_wheels != null:
@@ -182,9 +193,9 @@ func _process(_delta: float) -> void:
 				warning_text = "GEAR UP"
 	%WarningLabel.text = warning_text
 
-func _heading_degrees() -> float:
+## Pointing nearly straight up or down, the heading has no meaning, so the
+## last one is kept.
+func _update_heading() -> void:
 	var forward := -aircraft.global_transform.basis.z
-	var heading := rad_to_deg(atan2(forward.x, -forward.z))
-	if heading < 0.0:
-		heading += 360.0
-	return heading
+	if Vector2(forward.x, forward.z).length() > 0.02:
+		_heading = HelgaNavigation.compass_deg(forward)

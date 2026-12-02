@@ -17,6 +17,9 @@ extends Node
 ## diversion for its own reasons (traffic, weather), which this sim
 ## doesn't model. They stay available for a future scripted-mission layer
 ## to invoke directly via flight_computer.transition_to().
+##
+## Each call is also spoken aloud, the controller's when it arrives and the
+## pilot's readback when T is pressed (see radio_voice.gd).
 
 @export var flight_computer_path: NodePath
 
@@ -24,6 +27,7 @@ const MAX_LOG_LINES := 6
 const READBACK_KEY := KEY_T
 
 var flight_computer: HelgaFlightComputer
+var voice: HelgaRadioVoice
 var log_lines: Array[String] = []
 var pending_readback: String = ""
 var pending_station: String = ""
@@ -97,6 +101,8 @@ func _build_phrases() -> void:
 	}
 
 func _ready() -> void:
+	voice = HelgaRadioVoice.new()
+	add_child(voice)
 	_build_phrases()
 	flight_computer = get_node_or_null(flight_computer_path) as HelgaFlightComputer
 	if flight_computer != null:
@@ -107,6 +113,7 @@ func _on_state_changed(_previous_state: int, current_state: int) -> void:
 	if entry.is_empty():
 		return
 	_append_log("%s: %s" % [entry["station"], entry["line"]])
+	voice.say(entry["line"], HelgaRadioVoice.Speaker.CONTROLLER)
 	var readback: String = entry.get("readback", "")
 	pending_readback = readback
 	pending_station = entry["station"] if readback != "" else ""
@@ -115,6 +122,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.physical_keycode == READBACK_KEY:
 		if pending_readback != "":
 			_append_log("HELGA: %s" % pending_readback)
+			voice.say(pending_readback, HelgaRadioVoice.Speaker.PILOT)
 			pending_readback = ""
 			pending_station = ""
 
