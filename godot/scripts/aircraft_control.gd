@@ -8,7 +8,9 @@ extends RigidBody3D
 ## are connected (see hotas_input.gd), and from the keyboard otherwise:
 ## arrows for pitch and roll, A/D for rudder, W/S for throttle. With a
 ## HOTAS connected, W/S still set the throttle until the lever next moves,
-## and the stick's hat trims pitch. Another joystick or gamepad flies pitch,
+## and the stick's hat trims pitch. On the ground the rudder also steers the
+## nosewheel, and B or the stick's trigger holds the wheel brakes (see
+## ground_handling.gd). Another joystick or gamepad flies pitch,
 ## roll and rudder with its first three axes. F12 prints every joypad's live
 ## axes and pressed buttons to the console.
 ##
@@ -79,6 +81,9 @@ var pitch_trim := 0.0
 var pilot_pitch := 0.0
 var pilot_roll := 0.0
 var pilot_yaw := 0.0
+## Wheel brakes, 0..1, held with B or the stick's trigger
+## (ground_handling.gd applies them).
+var brake := 0.0
 
 @export var preflight_checklist_path: NodePath
 var preflight_checklist: HelgaPreflightChecklist
@@ -104,8 +109,14 @@ func _on_flight_state_changed(_previous_state: int, current_state: int) -> void:
 
 ## Flap lever stages -- F cycles through these in order (up, takeoff/
 ## approach, landing), like the discrete flap settings on a real
-## airliner rather than a continuously variable lever.
-const FLAP_STAGES: Array[float] = [0.0, 0.5, 1.0]
+## airliner rather than a continuously variable lever. Each is a share of
+## the flaps' full travel (35 degrees of plain flap, 20 of flaperon droop,
+## the slats all the way out). Landing flaps stop at half of it: with the
+## whole travel the wing made its lift at a negative angle of attack on the
+## approach, which held the tail close to its own stall, and a firm pull in
+## the flare could stall the tail and drop the nose.
+const FULL_FLAPS := 0.5
+const FLAP_STAGES: Array[float] = [0.0, FULL_FLAPS * 0.5, FULL_FLAPS]
 var flap_stage_index: int = 0
 
 ## Reads the HOTAS. A test may set a stand-in before the aircraft enters
@@ -181,6 +192,7 @@ func _physics_process(delta: float) -> void:
 	pilot_pitch = pitch_input
 	pilot_roll = roll_input
 	pilot_yaw = yaw_input
+	brake = 1.0 if Input.is_key_pressed(KEY_B) or hotas.brake_switch() else 0.0
 	# The autopilot works out the whole elevator command itself.
 	aerodynamics.elevator = pitch_input if autopilot.is_engaged() else _with_trim(pitch_input)
 	aerodynamics.aileron = roll_input
@@ -223,7 +235,7 @@ func _physics_process(delta: float) -> void:
 		var ground_height: float = terrain.get_height_at(global_position.x, global_position.z)
 		if global_position.y < ground_height - 2.0:
 			var recovery_transform := global_transform
-			recovery_transform.origin.y = ground_height + 3.6
+			recovery_transform.origin.y = ground_height + 4.6
 			recovery_transform.basis = Basis.from_euler(Vector3(0.0, recovery_transform.basis.get_euler().y, 0.0))
 			global_transform = recovery_transform
 			linear_velocity = Vector3.ZERO

@@ -131,9 +131,21 @@ simplified guessing game:
   queue as on one frequency, pause with the game and stop on leaving the
   flight. With no English voice installed the comms are text only. The
   speech plays outside the game's audio mix, so there is no radio effect.
-- The taxi call comes when the throttle first opens and the takeoff
-  clearance when it passes 90%, so going straight to full throttle
-  brings both back to back.
+- **The departure** (`comms_controller.gd`) runs as at a towered field.
+  Parked at stand 1 with the preflight checklist done, the pilot calls
+  Ground (T) and is cleared to Runway 27 via Alpha and Alpha 1, to hold
+  short. Stopped at the Alpha 1 holding position, the pilot calls Tower
+  ready for departure (T) and is cleared for takeoff. Each clearance is
+  read back with T. If the pilot doesn't call, Ground clears the taxi once
+  the aircraft moves, and Tower the takeoff once it rolls onto the runway
+  or opens up to takeoff power, so the exchange can't get stuck.
+- **The arrival**: entering the approach, Approach says to expect the ILS
+  Runway 27. Lined up inbound on the final approach course (inside the
+  glideslope's 8 degree sector, tracking within 30 degrees of 270) and
+  within 15 km of the threshold, the pilot reports final (T) and Tower
+  clears the landing. Without a call, Tower clears it 3 km out, or in the
+  flare at the latest. A go-around needs a fresh clearance. After the
+  landing roll, Ground sends Helga back to stand 1 via Alpha.
 
 ## Flight dynamics fidelity target
 
@@ -206,20 +218,35 @@ simplified guessing game:
   spikes in `godot/scripts/engine_nacelles.gd`. Spikes retract with Mach
   (1.6 to 5.0); **I** cycles auto / forward / aft for inspection. The spike
   tips sit at station 9.5 (meters aft of the model origin), halfway along
-  the wing root; the nozzles are at the tail, station 20.4. The units ride
-  partly sunk into the wing, so there are no intake louvers underneath.
+  the wing root; the nozzles are at the tail, station 20.4.
+- **Over-the-wing mounting**, after the HondaJet: each unit rides above
+  the wing on a short swept pylon (shorter where it meets the wing, which
+  it does ahead of the plain flaps' hinge). The gap between a nacelle's
+  underside and the wing's top skin is 0.38-0.79 m (1.2-2.6 ft) from the
+  inlet back to the trailing edge, inside the pilot's 3 ft limit. The
+  wing's top falls about 0.75 m toward the trailing edge there, so the
+  nacelles are tilted 3.5 degrees nose-up to follow it; level ones would
+  stand 1.2 m clear at the trailing edge. The pylons' feet are fitted to
+  the wing model at load. There are no splitter plates and no louvers
+  underneath. The aero model has no nacelle drag, so this moves only the
+  balance (below), not the drag. The thrust line is still kept through the
+  center of mass, as if the nozzles were vectored a few degrees, so power
+  changes don't pitch the aircraft.
 - **Balance**: the center of mass is where the airframe balances with no
   aerodynamics, computed from its geometry as a solid of even density
   (`tools/airframe_balance.gd`): the model's body, wing (closed at its open
-  roots) and elevator, plus the nacelles, spikes, webs and splitter plates.
-  It is at station 4.41, height 0.20 m: 55% of the way back from the nose
-  and 2.1 m aft of mid-length. Pinned on a single pivot with air and
-  engines off, the aircraft stays level there. Longer nacelles move it aft
-  only slightly (spike tips at station 6.5 would give 4.78). Rerun the tool
-  and retune pitch if the model or nacelles change. The tool also gives the
-  inertia of that solid at 44 t: pitch 4.36e6, yaw 4.88e6 and roll 6.0e5
-  kg·m². The old placeholder collision box, which also gave the previous
-  balance point (station 0.01), had less than half that roll inertia.
+  roots) and elevator, plus the nacelles, spikes, pylons and webs, placed
+  as `engine_nacelles.gd` places them. It is at station 4.43, height 0.34
+  m: 55% of the way back from the nose and 2.1 m aft of mid-length.
+  Raising the nacelles onto pylons moved it 2 cm aft and 14 cm up, which
+  left the pitch trim and takeoff unchanged in testing. Pinned on a single
+  pivot with air and engines off, the aircraft stays level there. Longer
+  nacelles move it aft only slightly (spike tips at station 6.5 would give
+  4.80). Rerun the tool and retune pitch if the model or nacelles change.
+  The tool also gives the inertia of that solid at 44 t: pitch 4.37e6, yaw
+  4.89e6 and roll 6.1e5 kg·m². The old placeholder collision box, which also
+  gave the previous balance point (station 0.01), had less than half that
+  roll inertia.
 - **Afterburner**: lights above 85% throttle and stays lit while the
   throttle is there; the HUD shows A/B ON or OFF. The published design's
   power reserve is not modeled: it faded the afterburner out about 8
@@ -229,8 +256,17 @@ simplified guessing game:
   (`landing_gear.gd`) in wheel-well bays (`wheel_bay.gd`). The bays are
   cut from the imported model at load time, so a re-exported `.glb`
   keeps them as long as the belly stays about where it is. The wheels'
-  lowest point is 3.2 m below the aircraft origin, so the tail clears the
-  ground up to about 9.9 degrees of pitch.
+  lowest point is 4.2 m below the aircraft origin, 1 m more than before,
+  for landing in a crosswind with a wing held low. With full aileron in,
+  the airframe clears the runway up to 13 degrees of pitch with the flaps
+  up and 11.8 with landing flaps (7.9 and 6.5 on the old gear). At 6
+  degrees of pitch the wing can be banked 11.8 degrees before anything
+  but a wheel touches (7.3 before), and at 9 degrees 9.5 (the old gear
+  allowed none). The balance point now stands 4.54 m up and 2.03 m inside
+  the line from the nosewheel to either main wheel: an overturn angle of
+  about 66 degrees, past the usual 63 degree guideline, so the nosewheel
+  steering limits how hard the aircraft can turn (ground handling,
+  below).
 - **Windscreens** (`windscreens.gd`): the wrap-around crescent from the
   front and side sketches, outlined as a front-view band and cut from
   the hull at load. Glass is dark from outside and nearly clear from
@@ -241,8 +277,16 @@ simplified guessing game:
   flaperons outboard of the nacelles do roll (25 degrees at full stick),
   the wing's share of pitch (10) and 20 degrees of flap droop, and for yaw
   the turning side's pair splits 35 degrees each way as a drag rudder.
-  Plain flaps under the nacelles (35 degrees) and slats on the outer
-  leading edge follow the flap lever. Two spoiler panels per wing, just
+  Plain flaps under the nacelles (35 degrees of travel) and slats on the
+  outer leading edge follow the flap lever, which uses half that travel:
+  landing flaps (F twice) are 17.5 degrees of plain flap, 10 of flaperon
+  droop and the slats half out, and takeoff flaps (F once) half that
+  again. With the whole travel the wing made its lift on the approach at
+  a negative angle of attack, which held the tail close to its own stall,
+  and a firm pull could stall the tail and drop the nose: a scripted
+  approach at 90 m/s pitched down through 20 degrees with the stick held
+  fully back. At half travel, full back stick takes the tail just to its
+  stall and no further. Two spoiler panels per wing, just
   ahead of the flaperons, rise 55 degrees. The center tail moves with
   pitch. In the aero model, flaps, slats (extra stall margin), flaperons
   and the drag rudder act through the two wing surfaces; raised spoilers
@@ -251,6 +295,20 @@ simplified guessing game:
   opens. Flap drag grows with the square of the setting, so takeoff flaps
   cost far less than landing flaps. Slats and spoilers are placed by
   reading the sketch.
+- **Ground handling** (`ground_handling.gd`): to the physics engine the
+  wheels are plain spheres, so this adds what tyres do. Each touching wheel
+  grips sideways in proportion to its slip angle (0.12 of its load per
+  degree, up to 0.8), on its share of the weight less what the wing is
+  lifting. With the mains behind the balance point the aircraft tracks
+  straight; on the nosewheel alone it swings round, as a real one does.
+  Nosewheel steering comes from the rudder (stick twist, or A/D): up to
+  55 degrees at walking pace, narrowing with speed so a full turn never
+  asks for more than 2.5 m/s² sideways (24 degrees at 10 m/s, 2.9 at 30).
+  In scripted tests, full twist and then a sudden full reversal at 5 to
+  60 m/s, with or without the brakes, never lifted a wheel or touched the
+  airframe down. Full twist at 5 m/s turns in a 20 m radius. Wheel brakes
+  on the main gear (B, or the stick's trigger) have anti-skid, up to 0.45
+  of the wheel load: a 10 m/s taxi stops within 20 m.
 - **Weight on wheels** (`weight_on_wheels.gd`): one switch per gear leg,
   working only with the gear down and locked; it closes after 0.05 s of
   contact and opens after 0.3 s clear. "On the ground" means both main
@@ -260,10 +318,12 @@ simplified guessing game:
   takeoff), and stow when the throttle opens, below 5 m/s, or after 2 s
   airborne. In scripted tests they stopped clean landings from bouncing.
 - **Drag**: the aircraft body has Godot's default linear damping turned
-  off, so only the aero model and wheel friction slow it. There are no
-  wheel brakes: from 100 m/s, full flaps and the spoilers stop the roll in
-  about 1.5 km, and without flaps it needs more than 3 km. The flat area
-  reaches 2 km each way from the field.
+  off, so only the aero model, the wheels and the brakes slow it. Without
+  brakes, from 100 m/s, landing flaps and the spoilers slow the roll to
+  20 m/s in about 2.1 km, and with the flaps up it takes 3 km. With the
+  brakes, the scripted landing below came down from 90 m/s at touchdown
+  to 5 m/s in 884 m and 20 s. The flat area reaches 2 km each way from
+  the field.
 
 ## Takeoff and high-speed flight
 
@@ -271,8 +331,8 @@ simplified guessing game:
   set 5.5 degrees nose-up (`incidence_deg` on the tail surface). With the
   stick centered it holds level near 200 m/s clean, and close to level in
   the climb past Mach 5; faster, the nose rises, and slower, it sinks. With
-  full flaps the centered stick holds level near 109 m/s, and level flight
-  can be held down to about 90 m/s.
+  landing flaps and the gear down, holding level takes 43% back stick at
+  108 m/s and 92% at 92 m/s.
 - **Pitch trim**: the stick's hat moves the elevator command that a
   centered stick gives (pull the hat back for nose up), up to 60% of full
   elevator at 10% a second. Full stick either way is still full elevator
@@ -283,13 +343,34 @@ simplified guessing game:
   is no keyboard trim.
 - **Flaps and speed**: at full power the clean aircraft passes 270 m/s
   within 30 s of brake release. Takeoff flaps (F once) hold it near
-  170 m/s and landing flaps (F twice) near 110 m/s.
+  225 m/s and landing flaps (F twice) near 170 m/s. Hands off at full
+  power with takeoff flaps out, the nose climbs about 3 degrees a second
+  once past the trim speed and goes over the top about 50 s after brake
+  release, so retract them after takeoff. (With the old flap travel, drag
+  held takeoff flaps near 170 m/s, below where that starts.)
 - **Roll and yaw**: at 200 m/s full stick rolls about 100 degrees per
   second and half stick about 30. The aero model has no fin, so above
   30 m/s the flight computer damps yaw with the drag rudders, from yaw
   rate and sideslip (`aircraft_control.gd`). Banked turns keep 1-2 degrees
   of sideslip, and full twist for 10 s at 200 m/s turns the nose about 20
   degrees.
+- **Landing**: a scripted pilot flying through the HOTAS input path
+  held a 3 degree ILS approach with landing flaps at 92 m/s: pitch -0.5
+  degrees, angle of attack 2.5, 31% throttle, and 75% back stick (the hat
+  trims up to 60%). Flaring from 14 m with power on until 1.5 m, it
+  touched down mains first at 90 m/s and +1.8 degrees, sinking 2.5 m/s
+  (the debrief read 2.2 g), and lowered the nose 2.5 s later. Pitch
+  authority is thin at landing speed: the flare took 94% back stick and
+  raised the nose only 2.3 degrees.
+- **Slowest level flight** (gear down, takeoff and pattern law, a
+  scripted pilot holding height while the speed bleeds off): with
+  landing flaps the stick passes 90% at 93 m/s and height can't be held
+  below 86 m/s; with takeoff flaps 99 and 91 m/s; clean 106 and 98 m/s.
+  It's the elevator that runs out, not the wing: full stick reaches only
+  4 degrees angle of attack with landing flaps (8 clean), against a wing
+  stall near 16. So the 92 m/s approach has only 6 m/s in hand, where
+  airliners keep 23% over the stall. More elevator travel in pattern
+  law, a bigger tail or a balance point further aft would all widen it.
 - **Takeoff**: the main wheels sit 4.6 m aft of the center of mass; takeoff
   law moves the tail 0.275 rad and the wing elevons -0.06 at full stick.
   The ground-contact hull follows the airframe. In scripted tests, 30-100%
@@ -334,6 +415,78 @@ narrative/feedback dressing (a prototype program collecting real
 engineering data), not a gameplay economy, and should stay lightweight
 enough that it doesn't turn into a second project.
 
+The g-load is the felt acceleration averaged over 0.2 s, as a filtered
+accelerometer reads it (`telemetry_recorder.gd`). The wheels have no
+shock absorbers, so a touchdown stops the sink within one physics tick;
+read tick by tick, an ordinary 2.5 m/s touchdown showed as 14 g. Averaged,
+it reads 2.2 g.
+
+## Thermal survey (heat sensors)
+
+Seventeen skin temperature sensors (`heat_sensors.gd`) sit where
+aerodynamic heating bites first, each over the skin material it would
+have and that material's limit:
+
+| Sensors | Where | Skin, limit |
+|---|---|---|
+| NOSE | nose cap, 0.3 m radius | ultra-high-temperature ceramic, 2000 C |
+| INLET L/R | lips of the outer inlets, 3 cm radius | ultra-high-temperature ceramic, 2000 C |
+| STRAKE L/R | inner leading edge, swept 67 degrees, 6 cm radius | coated carbon-carbon, 1650 C |
+| WING LE L/R | outer leading edge on the slats, swept 45 degrees, 4 cm radius | coated carbon-carbon, 1650 C |
+| BELLY FWD/AFT, WING LOWER L/R | underside (the heat shield) | heat shield, 1260 C |
+| SPINE | top of the fuselage | nickel superalloy, 980 C |
+| FLAPERON L/R, FLAP L/R, TAIL | control surfaces, just behind the hinge | nickel superalloy, 980 C |
+
+- **Model**: each sensor is a patch of skin with a heat capacity per
+  square metre, heated by the air and cooled by its own radiation:
+  C dT/dt = h (T_aw - T) - n eps sigma (T^4 - T_air^4). The nose is a
+  stagnation point (Sutton-Graves at speed, merged with the low-speed
+  stagnation-point correlation); leading edges are swept cylinders whose
+  effective sweep falls with angle of attack; everything else is a flat
+  plate its running length behind its leading edge, laminar below a
+  Reynolds number of about 3e5 and turbulent above 3e6, with Eckert's
+  reference temperature, at the pressure the panel sees for how it meets
+  the flow (linear theory or Newtonian windward, an expansion leeward).
+  Control surfaces turn their panel with their deflection, and being thin
+  they're heated and radiate on both faces. The tail's panel sits in the
+  boundary layer grown along the fuselage. There's no conduction between
+  sensors, no sun and no cooling system: the belly's active heat shield
+  appears only as its material limit.
+- **Air**: temperature from the International Standard Atmosphere
+  (`standard_atmosphere.gd`, which also gives the HUD's Mach number),
+  density from the flight model's exponential atmosphere. That atmosphere
+  is about three times denser than standard at 38 km, so Helga's Mach 7
+  climb runs at 31.8 kPa and heats more than the same Mach number would
+  in standard air.
+- **Checked against aircraft that flew it** (radiative equilibrium,
+  standard air): an SR-71 at Mach 3.2 and 24 km comes out at 353 C at the
+  nose and 252 C on the fuselage (flown: about 315 and 260); an X-15 at
+  Mach 6.7 and 31 km, 8 degrees angle of attack, at 639 C on the underside
+  (flown: about 650-700).
+- **Helga at Mach 7** (38.6 km, 31.8 kPa, 1 degree angle of attack, held
+  15 minutes): inlet lips 1425 C, outer leading edges 1198 C (73% of
+  their limit, the least margin), nose 1187, strakes 935, underside and
+  control surfaces 450-550, spine 511. The aft belly runs a little hotter
+  than the forward belly because its boundary layer is fully turbulent
+  while the forward one is still transitional. A flaperon turned 10
+  degrees into the flow runs 140 C hotter. At 10 degrees angle of attack
+  the forward belly goes to 724 C and the spine down to 210.
+- **Panel** (`heat_panel.gd`, lower left on the HUD; H shows or hides
+  it): Helga's planform, nose up, with the control surfaces and nacelles,
+  and each sensor as a dot (a diamond for the underside) coloured on a
+  0-2000 C scale and labelled in degrees Celsius; it rings amber at 90%
+  of a sensor's limit and flashes red past it. The control surfaces show
+  their deflection in degrees and take their sensor's colour, the slats
+  light up when out and the spoilers when raised. Above it: Mach, dynamic
+  pressure and total temperature, the hottest sensor, the one with the
+  least margin, and the peak this flight. The airframe and nacelle
+  outlines are traced from the aircraft's own meshes at load (projected
+  onto a 12 cm grid, about 0.2 s once a session), so the drawing follows
+  the model if the airframe changes; the control surfaces come from
+  `control_surfaces.gd`'s outlines.
+- **Debrief**: the peak skin temperature, at the sensor that came nearest
+  its limit, and how near.
+
 ## Controls, audio, and cinematics tooling
 
 - **HOTAS input** (`godot/scripts/hotas_input.gd`): a Thrustmaster
@@ -353,6 +506,12 @@ enough that it doesn't turn into a second project.
   stick is not. Other joysticks and gamepads fly pitch, roll and rudder
   from their first three axes; otherwise the keyboard does. F12 prints
   every joypad's axes and pressed buttons to the console and game log.
+- **First-launch crash**: with an empty shader cache, Godot's own worker
+  threads could corrupt the heap while compiling shaders on the first
+  launch (2 of 7 first launches of the editor binary, 1 of 5 of the
+  exported game). `project.godot` limits the worker pool to one thread
+  (`threading/worker_pool/max_threads=1`): 15 of 15 first launches were
+  then clean, at the same frame rate.
 - **Missing flight model**: opening the exe from inside the downloaded
   zip unpacks only the exe, without the extension library. The main menu
   checks that the library loaded and, if not, says to extract the zip
@@ -375,11 +534,32 @@ enough that it doesn't turn into a second project.
   threshold. Slabs with joints, tyre marks, and white markings edged in
   black: numbers, threshold stripes, centreline, side stripes, aiming
   point and touchdown zone bars, all painted into one texture. It is
-  looks only; the wheels roll on the terrain collision underneath. The
-  aircraft starts at the middle, with 1.5 km ahead.
-- **Windsock** (`windsock.gd`): on a mast 45 m left of the runway, ahead
-  of the start. The sim has no wind (the tower calls it calm), so it hangs
-  and stirs a little; it has no collision.
+  looks only; the wheels roll on the terrain collision underneath. Helga
+  starts parked at stand 1 on the apron, facing south.
+- **Airfield** (`airport.gd`, built at load like the runway): taxiway
+  Alpha runs parallel, 150 m north of the runway centreline, joined to it
+  by connectors A1 (at the Runway 27 threshold) to A5, with A3 a
+  60-degree high-speed exit. The apron with stand 1 lies north of Alpha
+  near the 27 end, with a lead-in line and a stop bar. Taxiways are 23 m
+  wide with shoulders, yellow edge lines and centrelines, enhanced
+  centrelines and hold-short markings 76 m from the runway centreline,
+  and red holding-position signs beside black location signs.
+- **Airfield lights**: runway edge lights every 60 m (yellow over the
+  last 600 m), green threshold and red end bars, centreline lights every
+  15 m (alternating red and white over the last 900 m, red over the last
+  300 m) and touchdown zone bars on 27. An ALSF-2 approach light system
+  for 27: 24 barrettes 30 m apart out to 720 m, red side rows and two
+  crossbars near the threshold, and sequenced flashers (the "rabbit") on
+  the outer part. A PAPI left of the runway at the aiming point shows two
+  white and two red on the 3 degree path (units set at 3.5, 3.17, 2.83 and
+  2.5 degrees). Blue taxiway edge lights, and flashing runway guard lights
+  at the holding positions. Lamps are camera-facing sprites in one
+  MultiMesh, held to a minimum size on screen so they stay visible from
+  kilometres out; each PAPI unit's colour is worked out per pixel from the
+  eye's elevation.
+- **Windsock** (`windsock.gd`): on a mast 80 m south of the runway, by
+  the Runway 27 touchdown zone. The sim has no wind (the tower calls it
+  calm), so it hangs and stirs a little; it has no collision.
 - **Procedural audio** (`src/audio_controller.h/.cpp`,
   `HelgaAudioController`): wind and engine sound are synthesized directly
   as PCM samples in C++ via `AudioStreamGenerator`, driven every frame by

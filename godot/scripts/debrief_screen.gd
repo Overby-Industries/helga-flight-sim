@@ -10,13 +10,16 @@ extends CanvasLayer
 
 @export var flight_computer_path: NodePath
 @export var telemetry_recorder_path: NodePath
+@export var heat_sensors_path: NodePath
 
 var flight_computer: HelgaFlightComputer
 var telemetry_recorder: HelgaTelemetryRecorder
+var heat_sensors: HelgaHeatSensors
 
 func _ready() -> void:
 	flight_computer = get_node_or_null(flight_computer_path) as HelgaFlightComputer
 	telemetry_recorder = get_node_or_null(telemetry_recorder_path) as HelgaTelemetryRecorder
+	heat_sensors = get_node_or_null(heat_sensors_path) as HelgaHeatSensors
 	%Root.visible = false
 	%DismissButton.pressed.connect(close)
 	if flight_computer != null:
@@ -37,6 +40,11 @@ func open() -> void:
 		%GLoadLabel.text = "Max g-load               %6.2f g" % telemetry_recorder.max_g_load
 		%CorridorLabel.text = "Max corridor deviation   %5.0f%%" % (telemetry_recorder.max_corridor_deviation * 100.0)
 		%SinkRateLabel.text = "Touchdown sink rate      %6.2f m/s" % telemetry_recorder.touchdown_sink_rate_ms
+	%PeakSkinLabel.visible = heat_sensors != null
+	if heat_sensors != null:
+		# The sensor that came nearest its material's limit.
+		var peak := heat_sensors.nearest_limit_peak()
+		%PeakSkinLabel.text = "Peak skin temperature    %6d °C  %s, %d%% of limit" % [roundi(peak.peak_c()), peak.id, roundi(peak.peak_fraction() * 100.0)]
 	%Root.visible = true
 	get_tree().paused = true
 

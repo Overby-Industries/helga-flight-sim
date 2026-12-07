@@ -13,7 +13,12 @@ extends Node
 @export var reentry_system_path: NodePath
 
 const GRAVITY_MS2 := 9.81
-const TOUCHDOWN_ALTITUDE_M := 3.5 # matches HelgaFlightComputer's own grounded_altitude_m default
+const TOUCHDOWN_ALTITUDE_M := 4.5 # the aircraft origin sits 4.2 m up on its wheels; 0.3 m of margin
+## The g-load is the felt acceleration averaged over this long, as a
+## low-pass filtered accelerometer reads it. The wheels have no shock
+## absorbers, so a touchdown stops the sink within one physics tick, which
+## read tick by tick as 10-15 g on an ordinary landing.
+const G_WINDOW_S := 0.2
 
 var aircraft: HelgaAircraftControl
 var flight_computer: HelgaFlightComputer
@@ -25,8 +30,8 @@ var max_g_load: float = 0.0
 var max_corridor_deviation: float = 0.0
 var touchdown_sink_rate_ms: float = 0.0
 
-var _previous_velocity: Vector3 = Vector3.ZERO
-var _has_previous_velocity: bool = false
+var _velocities: Array = [] ## [time s, velocity] over the last G_WINDOW_S
+var _time := 0.0
 var _was_airborne_during_landing: bool = false
 
 const REENTRY_ARMED_STATES: Array[int] = [
@@ -46,7 +51,7 @@ func reset() -> void:
 	max_g_load = 0.0
 	max_corridor_deviation = 0.0
 	touchdown_sink_rate_ms = 0.0
-	_has_previous_velocity = false
+	_velocities.clear()
 	_was_airborne_during_landing = false
 
 func _physics_process(delta: float) -> void:
@@ -54,17 +59,18 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var velocity: Vector3 = aircraft.linear_velocity
-	if _has_previous_velocity and delta > 0.0:
-		# Finite-difference estimate of the pilot's felt acceleration
-		# (actual acceleration minus gravity, the way a strapped-in
-		# accelerometer would read it) -- a flavor debrief stat, not a
-		# control input, so frame-to-frame noise is an acceptable
-		# tradeoff against not needing a dedicated C++ filter for it.
-		var accel: Vector3 = (velocity - _previous_velocity) / delta
+	_time += delta
+	_velocities.append([_time, velocity])
+	while _time - _velocities[0][0] > G_WINDOW_S + 0.0001:
+		_velocities.pop_front()
+	var span: float = _time - _velocities[0][0]
+	if span >= G_WINDOW_S - 0.0001:
+		# The pilot's felt acceleration over the window: actual
+		# acceleration minus gravity, the way a strapped-in accelerometer
+		# reads it. A debrief stat, not a control input.
+		var accel: Vector3 = (velocity - _velocities[0][1]) / span
 		var felt_accel: Vector3 = accel - Vector3(0.0, -GRAVITY_MS2, 0.0)
 		max_g_load = max(max_g_load, felt_accel.length() / GRAVITY_MS2)
-	_previous_velocity = velocity
-	_has_previous_velocity = true
 
 	if reentry_system != null:
 		max_dynamic_pressure_pa = max(max_dynamic_pressure_pa, reentry_system.get_dynamic_pressure_pa())

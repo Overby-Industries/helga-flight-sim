@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=3]
+[gd_scene load_steps=31 format=3]
 
 [ext_resource type="Script" path="res://scripts/aircraft_control.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2"]
@@ -22,6 +22,9 @@
 [ext_resource type="Script" path="res://scripts/control_surfaces.gd" id="20"]
 [ext_resource type="Script" path="res://scripts/runway.gd" id="21"]
 [ext_resource type="Script" path="res://scripts/windsock.gd" id="22"]
+[ext_resource type="Script" path="res://scripts/airport.gd" id="23"]
+[ext_resource type="Script" path="res://scripts/ground_handling.gd" id="24"]
+[ext_resource type="Script" path="res://scripts/heat_sensors.gd" id="25"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_airframe"]
 points = PackedVector3Array(0, -0.6, -18.3, -1.2, -1.15, -15, 1.2, -1.15, -15, -2.5, -1.15, -6, 2.5, -1.15, -6, -2.8, -1.15, 17, 2.8, -1.15, 17, -1.5, -1.2, 19.2, 1.5, -1.2, 19.2, 0, -0.78, 22.9, 0, 1.2, -16, -2, 2.8, -8, 2, 2.8, -8, -3, 1, 6, 3, 1, 6, -2.8, 0, 17, 2.8, 0, 17, 0, 0, 22.9)
@@ -62,16 +65,20 @@ surface_material_override/0 = SubResource("StandardMaterial3D_ground")
 [node name="Runway" type="MeshInstance3D" parent="Ground"]
 script = ExtResource("21")
 
+[node name="Airport" type="Node3D" parent="Ground"]
+script = ExtResource("23")
+terrain_path = NodePath("../../Terrain")
+
 [node name="Windsock" type="Node3D" parent="Ground"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45, 0, -140)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -80, 0, 1050)
 script = ExtResource("22")
 
 [node name="HelgaAircraft" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 0)
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 290, 4.2, 1100)
 mass = 44000.0
 center_of_mass_mode = 1
-center_of_mass = Vector3(0, 0.203, 4.408)
-inertia = Vector3(4358523, 4883165, 601114)
+center_of_mass = Vector3(0, 0.344, 4.429)
+inertia = Vector3(4369973, 4890377, 609384)
 gravity_scale = 0.0
 physics_material_override = SubResource("PhysicsMaterial_gear_rolling")
 continuous_cd = true
@@ -84,15 +91,15 @@ preflight_checklist_path = NodePath("../PreflightChecklist")
 shape = SubResource("ConvexPolygonShape3D_airframe")
 
 [node name="NoseWheelCollision" type="CollisionShape3D" parent="HelgaAircraft"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.8, -9.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.8, -9.15)
 shape = SubResource("SphereShape3D_nose_wheel")
 
 [node name="LeftWheelCollision" type="CollisionShape3D" parent="HelgaAircraft"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.745, -2.685, 9)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.745, -3.685, 9)
 shape = SubResource("SphereShape3D_main_wheel")
 
 [node name="RightWheelCollision" type="CollisionShape3D" parent="HelgaAircraft"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.745, -2.685, 9)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.745, -3.685, 9)
 shape = SubResource("SphereShape3D_main_wheel")
 
 [node name="Visual" type="Node3D" parent="HelgaAircraft"]
@@ -106,9 +113,10 @@ model_offset = Vector3(0, -1.15, 18.288)
 script = ExtResource("15")
 propulsion_path = NodePath("../Propulsion")
 aerodynamics_path = NodePath("../Aerodynamics")
+airframe_path = NodePath("../Visual")
 
 [node name="FlightComputer" type="HelgaFlightComputer" parent="HelgaAircraft"]
-grounded_altitude_m = 4.1
+grounded_altitude_m = 5.1
 
 [node name="AudioController" type="HelgaAudioController" parent="HelgaAircraft"]
 
@@ -195,6 +203,12 @@ position = Vector3(2.735, -0.58, 9)
 script = ExtResource("19")
 landing_gear_path = NodePath("../LandingGear")
 
+[node name="GroundHandling" type="Node" parent="HelgaAircraft"]
+script = ExtResource("24")
+
+[node name="HeatSensors" type="Node" parent="HelgaAircraft"]
+script = ExtResource("25")
+
 [node name="Windscreens" type="Node3D" parent="HelgaAircraft"]
 script = ExtResource("16")
 airframe_path = NodePath("../Visual")
@@ -247,6 +261,9 @@ flight_computer_path = NodePath("../HelgaAircraft/FlightComputer")
 [node name="CommsController" type="Node" parent="."]
 script = ExtResource("10")
 flight_computer_path = NodePath("../HelgaAircraft/FlightComputer")
+aircraft_path = NodePath("../HelgaAircraft")
+floating_origin_path = NodePath("../FloatingOrigin")
+preflight_checklist_path = NodePath("../PreflightChecklist")
 
 [node name="TelemetryRecorder" type="Node" parent="."]
 script = ExtResource("11")
@@ -275,6 +292,7 @@ replay_controller_path = NodePath("../ReplayController")
 [node name="DebriefScreen" parent="." instance=ExtResource("12")]
 flight_computer_path = NodePath("../HelgaAircraft/FlightComputer")
 telemetry_recorder_path = NodePath("../TelemetryRecorder")
+heat_sensors_path = NodePath("../HelgaAircraft/HeatSensors")
 
 [node name="PreflightChecklist" parent="." instance=ExtResource("13")]
 flight_computer_path = NodePath("../HelgaAircraft/FlightComputer")

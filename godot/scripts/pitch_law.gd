@@ -69,7 +69,7 @@ enum Mode { TAKEOFF, FLIGHT, PATTERN }
 @export var release_per_second: float = 0.25
 
 ## Height of the aircraft origin above its wheels' lowest point.
-const WHEEL_DROP_M := 3.2
+const WHEEL_DROP_M := 4.2
 
 var mode: Mode = Mode.TAKEOFF
 ## How much of flight law is blended in: 0 = none, 1 = all.

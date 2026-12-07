@@ -75,7 +75,7 @@ private:
     double il_afterburner_max_thrust_newtons = RATED_TOTAL_THRUST_NEWTONS * 0.3;
 
     // Spanwise station (meters, +X right) of each unit, left outboard to
-    // right outboard. Must match engine_nacelles.gd's unit_x.
+    // right outboard. Must match engine_nacelles.gd's UNIT_X.
     double engine_station_x[ENGINE_COUNT] = { -6.55, -4.35, 4.35, 6.55 };
     double solar_wind_max_thrust_newtons = 500.0;
     double afterburner_throttle_threshold = 0.85;

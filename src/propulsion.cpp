@@ -47,9 +47,10 @@ void HelgaPropulsion::_physics_process(double p_delta) {
     Vector3 forward = basis.xform(Vector3(0.0, 0.0, -1.0));
 
     // Each unit pushes at its own spanwise station, so the four balance
-    // in yaw only while they all make the same thrust. The thrust line is
-    // kept level with the center of mass (as if the nozzles were vectored
-    // to trim it), so throttle alone adds no pitching moment.
+    // in yaw only while they all make the same thrust. The units sit above
+    // the wing (engine_nacelles.gd), but the thrust line is kept level with
+    // the center of mass, as if the nozzles were vectored a few degrees to
+    // trim it, so throttle alone adds no pitching moment.
     Vector3 center_of_mass;
     PhysicsDirectBodyState3D *state = PhysicsServer3D::get_singleton()->body_get_direct_state(body->get_rid());
     if (state != nullptr) {

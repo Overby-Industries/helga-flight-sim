@@ -14,7 +14,7 @@ const RUNWAY_LENGTH_M := 3000.0
 const AIM_POINT_M := 300.0 ## past the threshold
 const GLIDE_PATH_DEG := 3.0
 ## The aircraft origin's height with the wheels on the runway.
-const ORIGIN_HEIGHT_M := 3.2
+const ORIGIN_HEIGHT_M := 4.2
 ## Full-scale deflection, either side of the needle's center.
 const LOCALIZER_FULL_DEG := 2.5
 const GLIDESLOPE_FULL_DEG := 0.7

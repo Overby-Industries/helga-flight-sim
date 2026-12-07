@@ -71,6 +71,11 @@ func trim_switch() -> float:
 	return float(_read_button(stick_device, JOY_BUTTON_DPAD_DOWN)) \
 			- float(_read_button(stick_device, JOY_BUTTON_DPAD_UP))
 
+## The stick's trigger, which works the wheel brakes. Our SDL mapping
+## reports it as button A.
+func brake_switch() -> bool:
+	return stick_device >= 0 and _read_button(stick_device, JOY_BUTTON_A)
+
 ## The throttle position, 0 (idle) to 1 (full), if the lever has moved since
 ## the last call, otherwise -1. Reporting only movement lets the keyboard
 ## set the throttle while the lever is still. SDL reports 0 for an axis

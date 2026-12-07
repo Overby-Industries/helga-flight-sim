@@ -55,6 +55,10 @@ text = "Max corridor deviation         0%"
 unique_name_in_owner = true
 text = "Touchdown sink rate          0.00 m/s"
 
+[node name="PeakSkinLabel" type="Label" parent="Root/Panel/VBox"]
+unique_name_in_owner = true
+text = "Peak skin temperature           0 C"
+
 [node name="DismissButton" type="Button" parent="Root/Panel/VBox"]
 unique_name_in_owner = true
 text = "Dismiss (Enter)"

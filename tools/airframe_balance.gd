@@ -4,9 +4,10 @@ extends SceneTree
 ##
 ## Every part is treated as a solid of the same density, and the center of
 ## mass is where their moments cancel: the model (body, wing closed at its
-## open roots, elevator), the four nacelles and their inlet spikes, the webs
-## between them and the splitter plates. Coordinates are the aircraft's, in
-## meters, with aft = +Z. Landing gear is left out.
+## open roots, elevator), the four nacelles with their inlet spikes and
+## pylons, and the webs between them. The nacelles' placement comes from
+## engine_nacelles.gd. Coordinates are the aircraft's, in meters, with
+## aft = +Z. Landing gear is left out.
 ##
 ## Run from the repository root, after the GDExtension is built:
 ##   godot_console --headless --path godot --script "<repo>/tools/airframe_balance.gd"
@@ -16,16 +17,17 @@ extends SceneTree
 const MODEL_OFFSET := Vector3(0.0, -1.15, 18.288) # model_offset in main.tscn
 const NOSE_Z := -18.29
 const TAIL_Z := 22.86
-const UNIT_X := [-6.55, -4.35, 4.35, 6.55] # engine_nacelles.gd unit_x
-const AXIS_HEIGHT := 0.35 # engine_nacelles.gd axis_height
 const MASS_KG := 44000.0 # HelgaAircraft mass in main.tscn
 
 var parts: Array = [] # [name, volume, centroid, second moments about it]
+var wing_tris: Array = [] # the wing's triangles, for the pylons to stand on
 
 func _initialize() -> void:
 	var model: Node = load("res://assets/models/helga.glb").instantiate()
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		solid_from_mesh(node as MeshInstance3D, model)
+		if node.name.begins_with("MainWing"):
+			collect_triangles(node as MeshInstance3D, model)
 	model.free()
 	nacelles()
 	var total := 0.0
@@ -59,6 +61,16 @@ func to_aircraft(node: Node3D, root: Node) -> Transform3D:
 	if root is Node3D:
 		t = (root as Node3D).transform * t
 	return Transform3D(Basis.IDENTITY, MODEL_OFFSET) * t
+
+func collect_triangles(mi: MeshInstance3D, root: Node) -> void:
+	var t := to_aircraft(mi, root)
+	for s in mi.mesh.get_surface_count():
+		var arrays := mi.mesh.surface_get_arrays(s)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices = arrays[Mesh.ARRAY_INDEX]
+		var order: PackedInt32Array = indices if indices != null and indices.size() > 0 else PackedInt32Array(range(vertices.size()))
+		for i in range(0, order.size(), 3):
+			wing_tris.append([t * vertices[order[i]], t * vertices[order[i + 1]], t * vertices[order[i + 2]]])
 
 ## Volume and centroid of one model part, after closing any openings with a
 ## fan across each boundary loop. Separate pieces are measured one by one, so
@@ -183,7 +195,15 @@ func revolution(profile: PackedVector2Array) -> Array:
 
 func box(name: String, size: Vector3, center: Vector3) -> void:
 	var volume := size.x * size.y * size.z
-	parts.append([name, volume, center, size * size * volume / 12.0])
+	parts.append([name, volume, center, tilted(size * size * volume / 12.0)])
+
+## Second moments taken along a nacelle's own axes, turned into the
+## aircraft's: the nacelles are tilted nose-up about x.
+func tilted(moments: Vector3) -> Vector3:
+	var a := deg_to_rad(HelgaEngineNacelles.TILT_DEG)
+	var c2 := cos(a) * cos(a)
+	var s2 := sin(a) * sin(a)
+	return Vector3(moments.x, c2 * moments.y + s2 * moments.z, s2 * moments.y + c2 * moments.z)
 
 func nacelles() -> void:
 	var lip: float = HelgaEngineNacelles.LIP_Z
@@ -199,13 +219,52 @@ func nacelles() -> void:
 	var nacelle := revolution(outline)
 	var tip := lip - 2.55
 	var spike := revolution(PackedVector2Array([Vector2(tip, 0.0), Vector2(tip + 1.5, 0.34), Vector2(lip, 0.57)]))
-	for x in UNIT_X:
-		parts.append(["nacelle x %+.2f" % x, nacelle[0], Vector3(x, AXIS_HEIGHT, nacelle[1]), Vector3(nacelle[2], nacelle[2], nacelle[3])])
-		parts.append(["inlet spike x %+.2f" % x, spike[0], Vector3(x, AXIS_HEIGHT, spike[1]), Vector3(spike[2], spike[2], spike[3])])
+	for x in HelgaEngineNacelles.UNIT_X:
+		parts.append(["nacelle x %+.2f" % x, nacelle[0], HelgaEngineNacelles.axis_point(x, nacelle[1]), tilted(Vector3(nacelle[2], nacelle[2], nacelle[3]))])
+		parts.append(["inlet spike x %+.2f" % x, spike[0], HelgaEngineNacelles.axis_point(x, spike[1]), tilted(Vector3(spike[2], spike[2], spike[3]))])
+		pylon(x)
 	var web: Vector2 = HelgaEngineNacelles.pair_web_span()
 	web.x += shift
-	var inner: float = UNIT_X[2]
-	var outer: float = UNIT_X[3]
+	var inner: float = HelgaEngineNacelles.UNIT_X[2]
+	var outer: float = HelgaEngineNacelles.UNIT_X[3]
 	for side in [-1.0, 1.0]:
-		box("splitter plate %+d" % side, Vector3(0.07, 1.7, 2.4), Vector3(side * (inner - 1.06), AXIS_HEIGHT, lip + 0.5))
-		box("pair web %+d" % side, Vector3(outer - inner - 1.5, 0.5, web.y - web.x), Vector3(side * (inner + outer) * 0.5, AXIS_HEIGHT, (web.x + web.y) * 0.5))
+		box("pair web %+d" % side, Vector3(outer - inner - 1.5, 0.5, web.y - web.x),
+				HelgaEngineNacelles.axis_point(side * (inner + outer) * 0.5, (web.x + web.y) * 0.5))
+
+## A pylon, from the wing's top skin to the nacelle's underside, summed as
+## thin slices across its chord: each slice is the four-sided patch between
+## two neighbouring rib lines in side view, as thick as the pylon there.
+func pylon(x: float) -> void:
+	var slices := 80
+	var ribs: Array = [] # [foot (z, y), head (z, y)] per rib line
+	for i in slices + 1:
+		var u := float(i) / slices
+		var z_wing: float = lerpf(HelgaEngineNacelles.PYLON_WING.x, HelgaEngineNacelles.PYLON_WING.y, u)
+		var z_nacelle: float = lerpf(HelgaEngineNacelles.PYLON_NACELLE.x, HelgaEngineNacelles.PYLON_NACELLE.y, u)
+		var wing = HelgaEngineNacelles.wing_top(wing_tris, x, z_wing)
+		if wing == null:
+			push_error("no wing under the pylon at x %.2f, z %.2f" % [x, z_wing])
+			return
+		ribs.append([Vector2(z_wing, wing), Vector2(z_nacelle, HelgaEngineNacelles.underside_y(z_nacelle))])
+	var volume := 0.0
+	var moment := Vector3.ZERO
+	var height := 0.0
+	for i in slices:
+		var corners := PackedVector2Array([ribs[i][0], ribs[i + 1][0], ribs[i + 1][1], ribs[i][1]])
+		var area := 0.0
+		var middle := Vector2.ZERO
+		for k in 4:
+			var p := corners[k]
+			var q := corners[(k + 1) % 4]
+			area += p.cross(q) * 0.5
+			middle += (p + q) * p.cross(q) / 6.0
+		middle /= area
+		var thick: float = 2.0 * HelgaEngineNacelles.pylon_half_thickness((i + 0.5) / slices)
+		var v := absf(area) * thick
+		volume += v
+		moment += Vector3(x, middle.y, middle.x) * v
+		height += (ribs[i][1].y - ribs[i][0].y) / slices
+	var center := moment / volume
+	var chord: float = HelgaEngineNacelles.PYLON_NACELLE.y - HelgaEngineNacelles.PYLON_NACELLE.x
+	var thickness: float = HelgaEngineNacelles.PYLON_THICKNESS * 0.6
+	parts.append(["pylon x %+.2f" % x, volume, center, Vector3(thickness * thickness, height * height, chord * chord) * volume / 12.0])

@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/attitude_indicator.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/compass_tape.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/hsi.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/heat_panel.gd" id="5"]
 
 [sub_resource type="Theme" id="Theme_hud"]
 default_font_size = 16
@@ -84,6 +85,10 @@ text = "WOW  AIR"
 [node name="SpoilerLabel" type="Label" parent="Root/Instruments"]
 unique_name_in_owner = true
 text = "SPLR  STOWED"
+
+[node name="BrakeLabel" type="Label" parent="Root/Instruments"]
+unique_name_in_owner = true
+text = "BRK  OFF"
 
 [node name="StickLabel" type="Label" parent="Root/Instruments"]
 unique_name_in_owner = true
@@ -255,11 +260,16 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -460.0
+offset_left = -520.0
 offset_top = -34.0
-offset_right = 460.0
+offset_right = 520.0
 offset_bottom = -10.0
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(1, 1, 1, 0.7)
-text = "C: Camera    F: Flaps    G: Gear    Stick hat: Trim    T: Readback    O: Autopilot    R: Record    P: Replay    F12: HOTAS Debug    Esc: Menu"
+text = "C: Camera    F: Flaps    G: Gear    Stick hat: Trim    B / Trigger: Brakes    T: Radio    H: Temps    O: Autopilot    R: Record    P: Replay    F12: HOTAS Debug    Esc: Menu"
 horizontal_alignment = 1
+
+[node name="HeatPanel" type="Control" parent="Root"]
+unique_name_in_owner = true
+mouse_filter = 2
+script = ExtResource("5")

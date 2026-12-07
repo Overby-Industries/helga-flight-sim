@@ -64,6 +64,8 @@ func _ready() -> void:
 	autopilot = get_node_or_null(autopilot_path) as HelgaAutopilot
 	comms_controller = get_node_or_null(comms_controller_path) as HelgaCommsController
 	floating_origin = get_node_or_null(floating_origin_path) as HelgaFloatingOrigin
+	if aircraft != null:
+		(%HeatPanel as HelgaHeatPanel).attach(aircraft)
 
 func _process(_delta: float) -> void:
 	if aircraft == null or aerodynamics == null:
@@ -91,12 +93,16 @@ func _process(_delta: float) -> void:
 	%CompassTape.set_values(_heading, nav.field_bearing_deg, nav.field_distance_m >= HelgaNavigation.FIELD_BEARING_MIN_M)
 	%Hsi.set_values(_heading, nav)
 	%ThrottleLabel.text = "THR  %3d%%" % int(aircraft.throttle * 100.0)
-	%FlapsLabel.text = "FLP  %3d%%%s" % [int(aerodynamics.flaps * 100.0), "  SLATS" if aerodynamics.flaps > 0.0 else ""]
+	# As a share of landing flaps, so full flaps read 100%.
+	%FlapsLabel.text = "FLP  %3d%%%s" % [roundi(aerodynamics.flaps / HelgaAircraftControl.FULL_FLAPS * 100.0), "  SLATS" if aerodynamics.flaps > 0.0 else ""]
 	if aircraft.weight_on_wheels != null:
 		%WowLabel.text = "WOW  GROUND" if aircraft.weight_on_wheels.on_ground() else "WOW  AIR"
 	var spoilers_up := aerodynamics.spoilers > 0.01
 	%SpoilerLabel.text = "SPLR  UP" if spoilers_up else "SPLR  STOWED"
 	%SpoilerLabel.modulate = Color(1.0, 0.65, 0.2) if spoilers_up else Color.WHITE
+	var braking := aircraft.brake > 0.0
+	%BrakeLabel.text = "BRK  ON" if braking else "BRK  OFF"
+	%BrakeLabel.modulate = Color(1.0, 0.65, 0.2) if braking else Color.WHITE
 	# What the stick is sending, so a drifting twist or a dropped USB link shows.
 	if aircraft.hotas != null and aircraft.hotas.is_present() and not aircraft.hotas.has_stick():
 		%StickLabel.text = "STICK NOT CONNECTED"
@@ -175,10 +181,7 @@ func _process(_delta: float) -> void:
 
 	if comms_controller != null:
 		%CommsLogLabel.text = "\n".join(comms_controller.get_log_lines())
-		if comms_controller.has_pending_readback():
-			%CommsPromptLabel.text = "[T] READBACK TO %s" % comms_controller.get_pending_station()
-		else:
-			%CommsPromptLabel.text = ""
+		%CommsPromptLabel.text = comms_controller.get_prompt_text()
 
 	var warning_text := ""
 	if flight_computer != null:
