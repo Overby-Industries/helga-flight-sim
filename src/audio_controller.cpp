@@ -1,5 +1,6 @@
 #include "audio_controller.h"
 #include "aerodynamics.h"
+#include "propulsion.h"
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/object.hpp>
@@ -13,9 +14,42 @@ using namespace godot;
 
 namespace {
 constexpr float TWO_PI = 6.283185307179586f;
+constexpr double SEA_LEVEL_AIR_DENSITY = 1.225; // kg/m^3
 
-float lerpf(float a, float b, float t) {
-    return a + (b - a) * t;
+// Overall engine loudness, set by measuring the game's mix: about -33 dB
+// at idle, -21 dB at 80% throttle and -13 dB with the afterburner lit.
+constexpr float ENGINE_GAIN = 0.65f;
+constexpr float SPOOL_UP_S = 1.2f;   // turbines trail the throttle
+constexpr float SPOOL_DOWN_S = 1.8f;
+
+// Per-sample coefficient of a one-pole low-pass at cutoff_hz.
+float low_pass(float cutoff_hz, float mix_rate) {
+    return 1.0f - std::exp(-TWO_PI * cutoff_hz / mix_rate);
+}
+
+// Per-sample coefficient that closes on a target with this time constant.
+float approach(float seconds, float mix_rate) {
+    return 1.0f - std::exp(-1.0f / (seconds * mix_rate));
+}
+
+void advance(float &phase, float frequency_hz, float mix_rate) {
+    phase += TWO_PI * frequency_hz / mix_rate;
+    if (phase > TWO_PI) phase -= TWO_PI;
+}
+
+// The audio thread mixes a playback once more after its player is stopped or
+// freed, as a short fade-out. A generator playback reaches its
+// AudioStreamGenerator through a plain pointer, not a reference, so when the
+// player held the only reference, freeing the flight scene destroyed the
+// generator while that last mix still read it, and the game could crash
+// (going back to the main menu, for one). So each playback keeps a reference
+// to its own stream; the stream is released when the audio server finally
+// lets the playback go.
+void keep_stream_with_playback(AudioStreamPlayer *player) {
+    Ref<AudioStreamPlayback> playback = player->get_stream_playback();
+    if (playback.is_valid()) {
+        playback->set_meta("helga_stream", player->get_stream());
+    }
 }
 }
 
@@ -23,22 +57,24 @@ HelgaAudioController::HelgaAudioController() {}
 
 HelgaAudioController::~HelgaAudioController() {}
 
-void HelgaAudioController::find_aerodynamics_sibling() {
+void HelgaAudioController::find_siblings() {
     Node *parent = get_parent();
     if (parent == nullptr) {
         return;
     }
     for (int i = 0; i < parent->get_child_count(); i++) {
-        HelgaAerodynamics *candidate = Object::cast_to<HelgaAerodynamics>(parent->get_child(i));
-        if (candidate != nullptr) {
-            aerodynamics = candidate;
-            return;
+        Node *child = parent->get_child(i);
+        if (aerodynamics == nullptr) {
+            aerodynamics = Object::cast_to<HelgaAerodynamics>(child);
+        }
+        if (propulsion == nullptr) {
+            propulsion = Object::cast_to<HelgaPropulsion>(child);
         }
     }
 }
 
 void HelgaAudioController::_ready() {
-    find_aerodynamics_sibling();
+    find_siblings();
 
     Ref<AudioStreamGenerator> wind_gen;
     wind_gen.instantiate();
@@ -50,6 +86,7 @@ void HelgaAudioController::_ready() {
     wind_player->set_stream(wind_gen);
     wind_player->set_volume_db(-80.0);
     wind_player->play();
+    keep_stream_with_playback(wind_player);
 
     Ref<AudioStreamGenerator> engine_gen;
     engine_gen.instantiate();
@@ -59,8 +96,8 @@ void HelgaAudioController::_ready() {
     engine_player = memnew(AudioStreamPlayer);
     add_child(engine_player);
     engine_player->set_stream(engine_gen);
-    engine_player->set_volume_db(-80.0);
-    engine_player->play();
+    engine_player->play(); // its loudness is set sample by sample
+    keep_stream_with_playback(engine_player);
 }
 
 float HelgaAudioController::next_noise() {
@@ -93,28 +130,71 @@ void HelgaAudioController::fill_wind_buffer(int frames) {
 }
 
 void HelgaAudioController::fill_engine_buffer(int frames) {
-    double airspeed = aerodynamics != nullptr ? aerodynamics->get_airspeed() : 0.0;
-    float base_freq = 60.0f + static_cast<float>(throttle) * 120.0f; // 60-180 Hz fundamental
-    // Blend toward a noisier, higher-character "scramjet roar" as airspeed
-    // climbs past ~150 m/s. There's no Mach-number/atmosphere model yet,
-    // so raw airspeed stands in for now -- revisit once one exists.
-    float scramjet_mix = static_cast<float>(std::min(std::max((airspeed - 150.0) / 150.0, 0.0), 1.0));
+    const float rate = static_cast<float>(mix_rate);
+    const float throttle = propulsion != nullptr ? static_cast<float>(propulsion->get_throttle()) : 0.0f;
+    const bool lit = propulsion != nullptr && propulsion->is_afterburner_active();
+    const double density = aerodynamics != nullptr ? aerodynamics->get_air_density() : SEA_LEVEL_AIR_DENSITY;
+    // The jet needs air: 1 at sea level, fading toward 0 as it thins out.
+    const float air = static_cast<float>(std::sqrt(std::min(std::max(density / SEA_LEVEL_AIR_DENSITY, 0.0), 1.0)));
+
+    if (lit && !was_lit) {
+        ignition = 1.0f;
+    }
+    was_lit = lit;
+
+    const float spool_up = approach(SPOOL_UP_S, rate);
+    const float spool_down = approach(SPOOL_DOWN_S, rate);
+    const float light = approach(0.12f, rate);
+    const float flame_out = approach(0.35f, rate);
+    const float ignition_decay = 1.0f - approach(0.4f, rate);
+    const float jet_cutoff = low_pass(250.0f + 1750.0f * spool, rate); // brighter as it spools
+    const float floor_cutoff = low_pass(80.0f, rate);
+    const float rocket_cutoff = low_pass(500.0f, rate);
+    const float rumble_cutoff = low_pass(18.0f, rate);
+    const float hiss_cutoff = low_pass(3000.0f, rate);
+    const float hiss_floor_cutoff = low_pass(800.0f, rate);
+    const float crack_decay = 1.0f - approach(0.002f, rate);
+    const float cracks_per_sample = 45.0f / rate;
 
     PackedVector2Array buffer;
     buffer.resize(frames);
-    float phase_step = TWO_PI * base_freq / static_cast<float>(mix_rate);
-    float harmonic_step = TWO_PI * (base_freq * 2.01f) / static_cast<float>(mix_rate);
-
     for (int i = 0; i < frames; i++) {
-        engine_phase += phase_step;
-        if (engine_phase > TWO_PI) engine_phase -= TWO_PI;
-        engine_harmonic_phase += harmonic_step;
-        if (engine_harmonic_phase > TWO_PI) engine_harmonic_phase -= TWO_PI;
+        spool += (throttle - spool) * (throttle > spool ? spool_up : spool_down);
+        afterburner += ((lit ? 1.0f : 0.0f) - afterburner) * (lit ? light : flame_out);
+        ignition *= ignition_decay;
 
-        float tone = std::sin(engine_phase) * 0.6f + std::sin(engine_harmonic_phase) * 0.25f;
-        float roar = next_noise() * 0.5f;
-        float sample = lerpf(tone, roar, scramjet_mix);
-        sample = std::max(-1.0f, std::min(1.0f, sample * static_cast<float>(throttle)));
+        // Jet: exhaust roar, turbine whine and fan buzz.
+        jet_low += jet_cutoff * (next_noise() - jet_low);
+        jet_floor += floor_cutoff * (jet_low - jet_floor);
+        float roar = (jet_low - jet_floor) * (0.22f + 0.95f * spool * spool);
+
+        advance(wobble_phase, 6.0f, rate);
+        float whine_hz = (700.0f + 1900.0f * spool) * (1.0f + 0.004f * std::sin(wobble_phase));
+        advance(whine_phase, whine_hz, rate);
+        advance(whine_upper_phase, whine_hz * 1.52f, rate);
+        float whine = (std::sin(whine_phase) + 0.4f * std::sin(whine_upper_phase)) * (0.028f + 0.03f * spool);
+
+        advance(fan_phase, 140.0f + 340.0f * spool, rate);
+        float fan = (std::sin(fan_phase) + 0.5f * std::sin(2.0f * fan_phase)) * (0.03f + 0.04f * spool);
+
+        float jet = air * (roar + whine + fan);
+
+        // Rocket: a deep, uneven roar with crackle and some hiss, for the
+        // afterburner and for the thrust that is left in thin air.
+        rocket_low += rocket_cutoff * (next_noise() - rocket_low);
+        rocket_lower += rocket_cutoff * (rocket_low - rocket_lower);
+        rumble += rumble_cutoff * (next_noise() - rumble);
+        if (next_noise() > 1.0f - 2.0f * cracks_per_sample) {
+            crack = next_noise();
+        }
+        crack *= crack_decay;
+        hiss_low += hiss_cutoff * (next_noise() - hiss_low);
+        hiss_floor += hiss_floor_cutoff * (hiss_low - hiss_floor);
+
+        float rocket = rocket_lower * 3.5f * (1.0f + 9.0f * rumble) + 0.6f * crack + 0.3f * (hiss_low - hiss_floor);
+        float rocket_level = std::max(afterburner, (1.0f - air) * spool);
+
+        float sample = std::tanh(ENGINE_GAIN * (jet + rocket_level * rocket * (1.0f + 0.8f * ignition)));
         buffer[i] = Vector2(sample, sample);
     }
     if (engine_playback.is_valid()) {
@@ -129,10 +209,12 @@ void HelgaAudioController::_process(double p_delta) {
     if (wind_playback.is_null() && wind_player != nullptr) {
         Ref<AudioStreamPlayback> generic = wind_player->get_stream_playback();
         wind_playback = Ref<AudioStreamGeneratorPlayback>(Object::cast_to<AudioStreamGeneratorPlayback>(generic.ptr()));
+        keep_stream_with_playback(wind_player); // in case it wasn't there yet in _ready()
     }
     if (engine_playback.is_null() && engine_player != nullptr) {
         Ref<AudioStreamPlayback> generic = engine_player->get_stream_playback();
         engine_playback = Ref<AudioStreamGeneratorPlayback>(Object::cast_to<AudioStreamGeneratorPlayback>(generic.ptr()));
+        keep_stream_with_playback(engine_player);
     }
 
     double airspeed = aerodynamics != nullptr ? aerodynamics->get_airspeed() : 0.0;
@@ -140,11 +222,6 @@ void HelgaAudioController::_process(double p_delta) {
     double wind_volume_db = -80.0 + std::min(airspeed, 300.0) / 300.0 * 74.0; // -80..-6 dB
     if (wind_player != nullptr) {
         wind_player->set_volume_db(wind_volume_db);
-    }
-
-    double engine_volume_db = -80.0 + throttle * 68.0; // -80..-12 dB
-    if (engine_player != nullptr) {
-        engine_player->set_volume_db(engine_volume_db);
     }
 
     if (wind_playback.is_valid()) {
@@ -165,9 +242,4 @@ void HelgaAudioController::_exit_tree() {
     engine_playback = Ref<AudioStreamGeneratorPlayback>();
 }
 
-void HelgaAudioController::_bind_methods() {
-    ClassDB::bind_method(D_METHOD("get_throttle"), &HelgaAudioController::get_throttle);
-    ClassDB::bind_method(D_METHOD("set_throttle", "value"), &HelgaAudioController::set_throttle);
-
-    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "throttle", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_throttle", "get_throttle");
-}
+void HelgaAudioController::_bind_methods() {}

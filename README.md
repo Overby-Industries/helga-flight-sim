@@ -1,6 +1,6 @@
 # Project Helga (working title)
 
-[![Version](https://img.shields.io/badge/Version-1.0.3--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
+[![Version](https://img.shields.io/badge/Version-1.0.7--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
 [![Play on itch.io](https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio)](https://overby-industries.itch.io/project-helga-ssto-44-starlifter-ii-flight-simulator)
 
 A small, focused **flight simulator** built around Overby Industries'
@@ -66,12 +66,66 @@ Full design rationale, including what was cut from the original pitch
 ## Status
 
 Playable alpha. The airframe comes from XFLR5 geometry, with four
-propulsion units (movable inlet spikes), retractable gear in wheel-well
-bays and cockpit windscreens. In scripted tests it takes off from the
-runway and reaches Mach 7. The preflight checklist, ATC comms, reentry
-system, replay and debrief screen are in the game. There are no wheel
-brakes or cockpit instruments yet, and orbit hasn't been reached in
-testing.
+propulsion units (movable inlet spikes) on over-the-wing pylons like the
+HondaJet's, retractable gear in wheel-well
+bays, cockpit windscreens and moving control surfaces (clamshell
+flaperons, flaps, slats, spoilers and center tail). It flies from a
+Thrustmaster T.16000M FCS stick and TWCS throttle or from the keyboard,
+with an attitude indicator, compass and HSI on the HUD, jet and rocket
+engine sound and spoken radio calls. It starts parked on the apron of an
+airfield with a concrete Runway 27, a parallel taxiway, approach lights,
+a PAPI and a windsock, and taxis out with nosewheel steering and wheel
+brakes on tall landing gear. In scripted tests it taxis out, takes off,
+reaches Mach 7, and flies an ILS approach to a landing. The preflight
+checklist, ATC comms, reentry system, replay and debrief screen are in
+the game, with 17 skin temperature sensors (nose, leading edges, inlet
+lips, underside and control surfaces) on a planform display. There are
+no cockpit instruments yet, and orbit hasn't been reached in testing.
+
+## Playing the download
+
+Extract the whole zip first (right-click it, **Extract All**), then run
+`HelgaFlightSim.exe` from the extracted folder. Opening the exe from
+inside the zip unpacks only the exe, without the flight model.
+
+## Flying it
+
+You start parked at stand 1 on the apron. Complete the preflight
+checklist, then press **T** to call Ground and **T** again to read back
+the taxi clearance. Taxi along taxiway Alpha to the Alpha 1 holding
+position at the end of Runway 27, steering with the stick twist (or
+A/D), and stop short of the yellow hold-short lines with the brakes (the
+trigger, or B). Call Tower with **T**, read back the takeoff clearance,
+line up, throttle up, and ease back at about 110-130 m/s. Retract the
+flaps after takeoff: with takeoff flaps out the aircraft tops out near
+225 m/s, with landing flaps near 170, and with the stick let go the nose
+keeps rising until it loops.
+
+You take off on Runway 27, heading 270. To come back, follow the HSI: the
+cyan needle points to the field, and on final the green needle shows the
+runway centreline and the diamond on the right the 3 degree glide path.
+On final, press **T** to report to Tower, and again to read back the
+landing clearance. The PAPI left of the runway shows two white and two
+red lights when you're on the glide path. With landing flaps, fly the
+approach at about 92 m/s and start the flare early, around 15 m: even
+full back stick raises the nose only a couple of degrees at that speed.
+
+| Control | T.16000M FCS and TWCS | Keyboard |
+|---|---|---|
+| Pitch and roll | Stick | Arrow keys |
+| Yaw, and nosewheel steering | Stick twist | A / D |
+| Wheel brakes | Stick trigger | B |
+| Throttle | Throttle lever | W / S |
+| Pitch trim | Stick hat (pull back for nose up) | none |
+
+Keys: **F** flaps (up, takeoff, landing), **G** gear, **C** camera,
+**T** radio (call, or read back), **H** skin temperature panel, **O**
+autopilot, **R** record, **P** replay, **F12** joystick debug, **Esc**
+menu. Another joystick or gamepad flies pitch,
+roll and yaw from its first three axes.
+
+ATC calls and your readbacks are spoken aloud with your computer's own
+text-to-speech voices.
 
 ## Getting started
 

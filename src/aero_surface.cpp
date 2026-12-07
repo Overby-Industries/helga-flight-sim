@@ -16,7 +16,15 @@ constexpr double DEG_TO_RAD = 0.017453292519943295;
 // already control which surfaces have flaps and how much).
 constexpr double LEADING_EDGE_FLAP_STALL_BONUS_DEG = 8.0;  // max stall-angle extension at full LE flap
 constexpr double TRAILING_EDGE_FLAP_CAMBER_SHIFT_DEG = 12.0; // max effective-AoA shift at full TE flap
-constexpr double FLAP_DRAG_COEFFICIENT = 0.35; // added Cd at full flap deployment
+// Added Cd at full flap, per unit of leading plus trailing edge flap gain.
+// It grows with the square of the lever, so takeoff flaps cost little and
+// landing flaps a lot.
+constexpr double FLAP_DRAG_COEFFICIENT = 0.15;
+
+// Ground spoilers, fully raised over a whole surface: the share of its lift
+// they spill, and the drag they add.
+constexpr double SPOILER_LIFT_DUMP = 0.6;
+constexpr double SPOILER_DRAG_COEFFICIENT = 0.12;
 
 double lerp(double a, double b, double t) {
     return a + (b - a) * t;
@@ -27,7 +35,7 @@ HelgaAeroSurface::HelgaAeroSurface() {}
 
 HelgaAeroSurface::~HelgaAeroSurface() {}
 
-Vector3 HelgaAeroSurface::compute_force(const Vector3 &local_wind, double air_density, double control_input, double flap_deflection, double rudder_input) const {
+Vector3 HelgaAeroSurface::compute_force(const Vector3 &local_wind, double air_density, double control_input, double flap_deflection, double rudder_input, double spoiler_deflection) const {
     double airspeed = local_wind.length();
     if (airspeed < 0.01 || air_density <= 0.0) {
         return Vector3();
@@ -75,12 +83,17 @@ Vector3 HelgaAeroSurface::compute_force(const Vector3 &local_wind, double air_de
         cd = lerp(cd_at_stall, flat_plate_cd, t);
     }
 
-    cd += std::fabs(flap_deflection) * (std::fabs(leading_edge_flap_gain) + std::fabs(trailing_edge_flap_gain)) * FLAP_DRAG_COEFFICIENT;
+    cd += flap_deflection * flap_deflection * (std::fabs(leading_edge_flap_gain) + std::fabs(trailing_edge_flap_gain)) * FLAP_DRAG_COEFFICIENT;
 
     // Clamshell drag rudder: only the side whose yaw_drag_gain matches
     // the sign of rudder_input opens (a real clamshell can't produce
     // negative drag), so the other wing's surface stays clean.
     cd += std::max(0.0, rudder_input * yaw_drag_gain) * yaw_drag_coefficient;
+
+    // Spoilers raised on top of the wing spill its lift and add drag.
+    double spoiled = std::min(std::max(spoiler_deflection * spoiler_gain, 0.0), 1.0);
+    cl *= 1.0 - SPOILER_LIFT_DUMP * spoiled;
+    cd += SPOILER_DRAG_COEFFICIENT * spoiled;
 
     Vector3 wind_dir = local_wind / airspeed;
     Vector3 drag_dir = -wind_dir;
@@ -93,7 +106,9 @@ Vector3 HelgaAeroSurface::compute_force(const Vector3 &local_wind, double air_de
 }
 
 void HelgaAeroSurface::_bind_methods() {
-    ClassDB::bind_method(D_METHOD("compute_force", "local_wind", "air_density", "control_input", "flap_deflection", "rudder_input"), &HelgaAeroSurface::compute_force, DEFVAL(0.0), DEFVAL(0.0));
+    ClassDB::bind_method(D_METHOD("compute_force", "local_wind", "air_density", "control_input", "flap_deflection", "rudder_input", "spoiler_deflection"), &HelgaAeroSurface::compute_force, DEFVAL(0.0), DEFVAL(0.0), DEFVAL(0.0));
+    ClassDB::bind_method(D_METHOD("get_spoiler_gain"), &HelgaAeroSurface::get_spoiler_gain);
+    ClassDB::bind_method(D_METHOD("set_spoiler_gain", "value"), &HelgaAeroSurface::set_spoiler_gain);
 
     ClassDB::bind_method(D_METHOD("get_elevator_gain"), &HelgaAeroSurface::get_elevator_gain);
     ClassDB::bind_method(D_METHOD("set_elevator_gain", "value"), &HelgaAeroSurface::set_elevator_gain);
@@ -133,6 +148,7 @@ void HelgaAeroSurface::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "leading_edge_flap_gain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_leading_edge_flap_gain", "get_leading_edge_flap_gain");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "trailing_edge_flap_gain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_trailing_edge_flap_gain", "get_trailing_edge_flap_gain");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "yaw_drag_coefficient"), "set_yaw_drag_coefficient", "get_yaw_drag_coefficient");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "spoiler_gain", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_spoiler_gain", "get_spoiler_gain");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "area"), "set_area", "get_area");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "lift_slope_per_rad"), "set_lift_slope_per_rad", "get_lift_slope_per_rad");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "stall_angle_deg"), "set_stall_angle_deg", "get_stall_angle_deg");

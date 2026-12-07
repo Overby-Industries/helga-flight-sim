@@ -57,9 +57,18 @@ private:
     double space_transition_start_m = 20000.0;
     double space_transition_end_m = 100000.0;
     int star_count = 700;
-    double star_field_radius_m = 3000.0;
+    // Beyond the farthest ground (about 55 km to the corners), so stars never
+    // draw in front of it. The cameras' far planes must reach past this.
+    double star_field_radius_m = 70000.0;
+
+    // Weather: how far you can see, in meters. The haze is exponential, and
+    // by the usual (Koschmieder) rule visibility is 3.912 / density. 70 km
+    // is a clear VFR day; a few thousand meters makes it IFR.
+    double visibility_m = 70000.0;
 
     double space_fraction = 0.0; // 0 = full day sky, 1 = full space
+
+    double fog_density() const { return visibility_m > 0.0 ? 3.912 / visibility_m : 0.0; }
 
 protected:
     static void _bind_methods();
@@ -78,6 +87,8 @@ public:
     void set_space_transition_start_m(double v) { space_transition_start_m = v; }
     double get_space_transition_end_m() const { return space_transition_end_m; }
     void set_space_transition_end_m(double v) { space_transition_end_m = v; }
+    double get_visibility_m() const { return visibility_m; }
+    void set_visibility_m(double v) { visibility_m = v; }
 
     // 0 at/below space_transition_start_m, 1 at/above space_transition_end_m.
     double get_space_fraction() const { return space_fraction; }

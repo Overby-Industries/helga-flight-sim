@@ -1,10 +1,22 @@
 class_name HelgaEngineNacelles
 extends Node3D
 ## Visuals for Helga's four propulsion units, two per side: nacelle,
-## movable inlet spike, intake louvers, boundary-layer splitter plate,
-## nozzle with centre plug, and exhaust plume. Layout follows the pilot's
+## movable inlet spike, intake louvers, nozzle with centre plug, exhaust
+## plume, and the pylon that carries each one. Layout follows the pilot's
 ## sketches (top view: four nozzles in two pairs; engine diagram: spike,
-## louvers, splitter plate, MHD core, ABEP thrusters, IL afterburner).
+## louvers, MHD core, ABEP thrusters, IL afterburner).
+##
+## The units ride above the wing on short pylons, like the HondaJet's
+## over-the-wing engine mount. The gap between each nacelle's underside and
+## the wing's top skin stays between 0.40 and 0.80 m (under 3 ft) from the
+## inlet back to the trailing edge. The wing's top slopes down about 0.75 m
+## toward the trailing edge, so the nacelles are tilted TILT_DEG nose-up to
+## follow it, in line with the air flowing over it; level nacelles would
+## stand 1.2 m clear of the trailing edge. The nozzles stay at the tail;
+## LIP_Z sets how far forward the nacelles reach, with the inlet spike tips
+## at the middle of the wing (station 9.5, halfway between its root leading
+## edge and the trailing edge). Moving the nacelles moves the center of
+## mass: rerun tools/airframe_balance.gd (see docs/DESIGN.md).
 ##
 ## Thrust itself is computed in src/propulsion.cpp; this node only reads
 ## it. Coordinates are in the aircraft's own space (forward = -Z).
@@ -16,20 +28,37 @@ extends Node3D
 
 @export var propulsion_path: NodePath
 @export var aerodynamics_path: NodePath
+## The airframe model, whose wing the pylons stand on.
+@export var airframe_path: NodePath
 
 ## Spanwise station of each unit. Must match HelgaPropulsion's
 ## engine_station_x (src/propulsion.h).
-@export var unit_x: PackedFloat32Array = PackedFloat32Array([-6.55, -4.35, 4.35, 6.55])
-@export var axis_height: float = 0.35
+const UNIT_X: Array[float] = [-6.55, -4.35, 4.35, 6.55]
+## Each unit's axis passes AXIS_Y above the aircraft origin at station
+## PIVOT_Z, and is tilted TILT_DEG nose-up about that point.
+const AXIS_Y := 1.19
+const PIVOT_Z := 16.0
+const TILT_DEG := 3.5
+
+## Where a pylon meets the wing and where it meets the nacelle, as (front,
+## back) stations. It is shorter at the wing, with both edges swept, and
+## ends on the wing ahead of the plain flaps' hinge (station 18.35).
+const PYLON_WING := Vector2(14.8, 18.1)
+const PYLON_NACELLE := Vector2(14.0, 18.9)
+const PYLON_THICKNESS := 0.32
+const PYLON_STATIONS := 24
+## How far a pylon reaches into the wing and into the nacelle, so no seam
+## can show.
+const PYLON_EMBED := 0.06
 
 @export_group("Inlet spike")
-@export var spike_tip_forward_z: float = -7.9
+@export var spike_tip_forward_z: float = 9.5
 @export var spike_travel: float = 0.9 ## metres the spike retracts aft
 @export var spike_start_mach: float = 1.6 ## begins retracting
 @export var spike_end_mach: float = 5.0 ## fully aft
 @export var spike_rate: float = 0.35 ## fraction of full travel per second
 
-const LIP_Z := -5.35
+const LIP_Z := 12.05
 const EXIT_Z := 20.4
 const LOUVER_OPEN_DEG := 28.0
 
@@ -66,9 +95,10 @@ func _ready() -> void:
 	_coil = HelgaMeshShapes.material(Color(0.45, 0.32, 0.18), 0.8, 0.35)
 	_nozzle_glow = HelgaMeshShapes.glow_material(Color(0.3, 0.75, 1.0), 0.0)
 
-	for x in unit_x:
+	for x in UNIT_X:
 		_build_unit(x)
-	_build_structure()
+	_build_webs()
+	_build_pylons()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:
@@ -96,6 +126,64 @@ func _process(delta: float) -> void:
 
 	_update_exhaust()
 
+## Outer radius of a nacelle along its length, as (station z, radius), from
+## the end of the lip back to the nozzle.
+static func cowl_profile() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(LIP_Z + 0.25, 0.95), Vector2(LIP_Z + 0.6, 1.01), Vector2(LIP_Z + 1.1, 1.055),
+		Vector2(LIP_Z + 1.7, 1.075), Vector2(17.5, 1.075), Vector2(18.0, 1.03),
+	])
+
+static func aft_profile() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(18.0, 1.03), Vector2(19.1, 1.05), Vector2(19.2, 1.0), Vector2(EXIT_Z, 0.93),
+	])
+
+## Front and back (z) of the web between the two units of a pair.
+static func pair_web_span() -> Vector2:
+	return Vector2(LIP_Z + 1.6, 17.75)
+
+## From a unit's own frame, where stations run along its axis (+Z, as in
+## the profiles above), to the aircraft's.
+static func unit_transform(x: float) -> Transform3D:
+	var tilt := Basis(Vector3.RIGHT, deg_to_rad(TILT_DEG))
+	return Transform3D(tilt, Vector3(x, AXIS_Y, PIVOT_Z) - tilt * Vector3(0.0, 0.0, PIVOT_Z))
+
+## The point at a station on a unit's axis, in the aircraft's space.
+static func axis_point(x: float, station: float) -> Vector3:
+	return unit_transform(x) * Vector3(0.0, 0.0, station)
+
+## Outer radius of a nacelle at a station along its axis, lip to nozzle;
+## zero ahead of the lip and behind the nozzle.
+static func radius_at(station: float) -> float:
+	if station < LIP_Z or station > EXIT_Z:
+		return 0.0
+	var profile := PackedVector2Array([Vector2(LIP_Z, 0.9)])
+	profile.append_array(cowl_profile())
+	profile.append_array(aft_profile().slice(1))
+	for i in profile.size() - 1:
+		if station <= profile[i + 1].x:
+			return lerpf(profile[i].y, profile[i + 1].y, (station - profile[i].x) / (profile[i + 1].x - profile[i].x))
+	return profile[profile.size() - 1].y
+
+## Height of a nacelle's underside at aircraft station z, `dx` to the side
+## of its axis; the axis height there where the nacelle has ended.
+static func underside_y(z: float, dx: float = 0.0) -> float:
+	var a := deg_to_rad(TILT_DEG)
+	var axis_y := AXIS_Y - (z - PIVOT_Z) * tan(a)
+	var station := PIVOT_Z + (z - PIVOT_Z) / cos(a)
+	var half := 0.0
+	for i in 2: # the underside point sits slightly aft of the axis point
+		var r := radius_at(station + half * tan(a))
+		half = sqrt(maxf(r * r - dx * dx, 0.0))
+	return axis_y - half / cos(a)
+
+## Half the thickness of a pylon at fraction u of the way along its chord:
+## a symmetric aerofoil section, closed at the trailing edge.
+static func pylon_half_thickness(u: float) -> float:
+	var f := 0.2969 * sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u * u * u - 0.1036 * u * u * u * u
+	return PYLON_THICKNESS * 0.5 * maxf(f, 0.0) / 0.1
+
 ## Mach number of the aircraft at its current altitude.
 func get_mach() -> float:
 	if _aerodynamics == null:
@@ -106,17 +194,7 @@ func get_mach() -> float:
 ## 340 m/s at sea level, 295 from 11 to 20 km, then warming again to 330
 ## at 47 km (held constant above).
 static func mach_number(airspeed: float, altitude: float) -> float:
-	var h := maxf(altitude, 0.0)
-	var temperature := 270.65
-	if h < 11000.0:
-		temperature = 288.15 - 0.0065 * h
-	elif h < 20000.0:
-		temperature = 216.65
-	elif h < 32000.0:
-		temperature = 216.65 + 0.001 * (h - 20000.0)
-	elif h < 47000.0:
-		temperature = 228.65 + 0.0028 * (h - 32000.0)
-	return airspeed / sqrt(1.4 * 287.05 * temperature)
+	return airspeed / HelgaStandardAtmosphere.speed_of_sound(altitude)
 
 func _update_exhaust() -> void:
 	if _propulsion == null:
@@ -139,35 +217,32 @@ func _update_exhaust() -> void:
 func _build_unit(x: float) -> void:
 	var unit := Node3D.new()
 	unit.name = "Unit%d" % (_plumes.size() + 1)
-	unit.position = Vector3(x, axis_height, 0.0)
+	unit.transform = unit_transform(x)
 	add_child(unit)
 
 	# Outer cowl and polished lip.
-	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(LIP_Z + 0.25, 0.95), Vector2(-4.4, 1.01), Vector2(-2.6, 1.06),
-		Vector2(0.0, 1.075), Vector2(14.0, 1.075), Vector2(18.0, 1.03),
-	]), _skin))
+	unit.add_child(HelgaMeshShapes.lathe(cowl_profile(), _skin))
 	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
 		Vector2(LIP_Z + 0.3, 0.86), Vector2(LIP_Z, 0.90), Vector2(LIP_Z + 0.25, 0.95),
 	]), _lip))
 	# Intake duct, closed off by the compressor-face disc.
 	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(LIP_Z + 0.3, 0.86), Vector2(-3.6, 0.9), Vector2(-1.6, 0.86), Vector2(-1.6, 0.0),
+		Vector2(LIP_Z + 0.3, 0.86), Vector2(LIP_Z + 1.75, 0.9), Vector2(LIP_Z + 3.75, 0.86),
+		Vector2(LIP_Z + 3.75, 0.0),
 	]), _dark))
 
 	# Aft end: ABEP ion-thruster band, afterburner ring, nozzle petals.
-	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(18.0, 1.03), Vector2(19.1, 1.05), Vector2(19.2, 1.0),
-		Vector2(EXIT_Z, 0.93), Vector2(EXIT_Z, 0.86), Vector2(19.0, 0.82),
-	]), _hot))
-	for band_z in [12.0, 13.2, 14.4]:
+	var aft := aft_profile()
+	aft.append_array([Vector2(EXIT_Z, 0.86), Vector2(19.0, 0.82)])
+	unit.add_child(HelgaMeshShapes.lathe(aft, _hot))
+	for band_z in [16.1, 16.6, 17.1]:
 		unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-			Vector2(band_z, 1.076), Vector2(band_z + 0.06, 1.095),
-			Vector2(band_z + 0.55, 1.095), Vector2(band_z + 0.61, 1.076),
+			Vector2(band_z, 1.076), Vector2(band_z + 0.05, 1.095),
+			Vector2(band_z + 0.35, 1.095), Vector2(band_z + 0.4, 1.076),
 		]), _metal))
-	# MHD core coil band.
+	# MHD core coil band, just aft of the intake louvers.
 	unit.add_child(HelgaMeshShapes.lathe(PackedVector2Array([
-		Vector2(4.0, 1.076), Vector2(4.1, 1.1), Vector2(5.9, 1.1), Vector2(6.0, 1.076),
+		Vector2(15.0, 1.076), Vector2(15.08, 1.1), Vector2(15.82, 1.1), Vector2(15.9, 1.076),
 	]), _coil))
 
 	# Glowing throat and the centre plug (Lorentz channel body).
@@ -193,19 +268,19 @@ func _build_unit(x: float) -> void:
 	]), _metal))
 	_spikes.append(spike)
 
-	_build_louvers(unit)
+	_build_louvers(unit, x)
 	_build_plume(unit)
 
 ## Rows of intake louvers just aft of the lip, each hinged at its front
-## edge so it can open outward. Placed around the top and underside, plus
-## the outboard face of the outer units, where they are not buried
-## against a neighbouring nacelle.
-func _build_louvers(unit: Node3D) -> void:
-	var angles: Array[float] = [62.0, 90.0, 118.0, 250.0, 290.0]
-	if absf(unit.position.x) > 5.0:
-		angles.append_array([0.0, 30.0] if unit.position.x > 0.0 else [180.0, 150.0])
+## edge so it can open outward. Placed around the top, plus the outboard
+## face of the outer units, where they are not buried against a
+## neighbouring nacelle. None underneath, where the gap to the wing is.
+func _build_louvers(unit: Node3D, x: float) -> void:
+	var angles: Array[float] = [62.0, 90.0, 118.0]
+	if absf(x) > 5.0:
+		angles.append_array([0.0, 30.0] if x > 0.0 else [180.0, 150.0])
 	for angle_deg in angles:
-		for row_z in [-3.9, -3.15]:
+		for row_z in [LIP_Z + 1.45, LIP_Z + 2.2]:
 			var angle := deg_to_rad(angle_deg)
 			var radial := Vector3(cos(angle), sin(angle), 0.0)
 			var radius := 1.065
@@ -254,22 +329,104 @@ void fragment() {
 	_plumes.append(plume)
 	_plume_materials.append(mat)
 
-## Mounting structure on each side: boundary-layer splitter plate standing
-## off the fuselage ahead of the inner intake, and the webs that carry
-## both nacelles back to the body.
-func _build_structure() -> void:
+## The web joining the two units of each pair, tilted with them.
+func _build_webs() -> void:
+	var web := pair_web_span()
 	for side in [-1.0, 1.0]:
 		var inner := 0.0
 		var outer := 0.0
-		for x in unit_x:
+		for x in UNIT_X:
 			if x * side > 0.0:
 				if inner == 0.0 or absf(x) < inner:
 					inner = absf(x)
 				outer = maxf(outer, absf(x))
-		# Splitter plate: reaches ahead of the cowl lip, with a diverter
-		# gap between it and the fuselage.
-		add_child(HelgaMeshShapes.box(Vector3(0.07, 1.7, 2.4), Vector3(side * (inner - 1.06), axis_height, LIP_Z + 0.5), _metal))
-		# Pylon/web from inside the fuselage skin out to the inner unit.
-		add_child(HelgaMeshShapes.box(Vector3(1.7, 0.16, 14.0), Vector3(side * (inner - 1.75), axis_height - 0.2, 3.0), _skin))
-		# Web between the two units of the pair.
-		add_child(HelgaMeshShapes.box(Vector3(outer - inner - 1.5, 0.5, 21.5), Vector3(side * (inner + outer) * 0.5, axis_height, 7.0), _skin))
+		var frame := Node3D.new()
+		frame.transform = unit_transform(side * (inner + outer) * 0.5)
+		add_child(frame)
+		frame.add_child(HelgaMeshShapes.box(Vector3(outer - inner - 1.5, 0.5, web.y - web.x), Vector3(0.0, 0.0, (web.x + web.y) * 0.5), _skin))
+
+## A pylon under each unit, from the wing's top skin up into the nacelle.
+## Its foot follows the wing as the airframe model has it.
+func _build_pylons() -> void:
+	var tris := _wing_triangles()
+	if tris.is_empty():
+		push_warning("HelgaEngineNacelles: no wing found to stand the pylons on")
+		return
+	for x in UNIT_X:
+		# Only the wing triangles under this pylon.
+		var under := tris.filter(func(tri: Array) -> bool:
+			var low := Vector2(minf(minf(tri[0].x, tri[1].x), tri[2].x), minf(minf(tri[0].z, tri[1].z), tri[2].z))
+			var high := Vector2(maxf(maxf(tri[0].x, tri[1].x), tri[2].x), maxf(maxf(tri[0].z, tri[1].z), tri[2].z))
+			return high.x > x - PYLON_THICKNESS and low.x < x + PYLON_THICKNESS \
+					and high.y > PYLON_WING.x - 0.1 and low.y < PYLON_WING.y + 0.1)
+		var walls: Array = []
+		for side in [-1.0, 1.0]:
+			var foot: Array[Vector3] = []
+			var head: Array[Vector3] = []
+			for i in PYLON_STATIONS + 1:
+				var u := 0.5 - 0.5 * cos(PI * i / PYLON_STATIONS) # closer together at the edges
+				var dx: float = side * pylon_half_thickness(u)
+				var z_wing := lerpf(PYLON_WING.x, PYLON_WING.y, u)
+				var z_nacelle := lerpf(PYLON_NACELLE.x, PYLON_NACELLE.y, u)
+				var wing = wing_top(under, x + dx, z_wing)
+				if wing == null:
+					push_warning("HelgaEngineNacelles: no wing under the pylon at x %.2f, z %.2f" % [x + dx, z_wing])
+					return
+				foot.append(Vector3(x + dx, wing - PYLON_EMBED, z_wing))
+				head.append(Vector3(x + dx, underside_y(z_nacelle, dx) + PYLON_EMBED, z_nacelle))
+			walls.append([foot, head])
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for wall in walls:
+			var foot: Array[Vector3] = wall[0]
+			var head: Array[Vector3] = wall[1]
+			for i in PYLON_STATIONS:
+				for v in [foot[i], foot[i + 1], head[i + 1], foot[i], head[i + 1], head[i]]:
+					tool.add_vertex(v)
+		tool.generate_normals()
+		var pylon := MeshInstance3D.new()
+		pylon.name = "Pylon%d" % (UNIT_X.find(x) + 1)
+		pylon.mesh = tool.commit()
+		pylon.material_override = _skin
+		add_child(pylon)
+
+## The wing's triangles in the aircraft's space.
+func _wing_triangles() -> Array:
+	var tris: Array = []
+	var airframe := get_node_or_null(airframe_path)
+	var aircraft := get_parent() as Node3D
+	if airframe == null or aircraft == null:
+		return tris
+	var to_aircraft := aircraft.global_transform.affine_inverse()
+	for node in airframe.find_children("MainWing*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var xform := to_aircraft * mi.global_transform
+		for s in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var indices = arrays[Mesh.ARRAY_INDEX]
+			if indices == null or indices.is_empty():
+				indices = PackedInt32Array(range(verts.size()))
+			for t in range(0, indices.size(), 3):
+				tris.append([xform * verts[indices[t]], xform * verts[indices[t + 1]], xform * verts[indices[t + 2]]])
+	return tris
+
+## The highest skin among `tris` at (x, z), or null where there is none.
+static func wing_top(tris: Array, x: float, z: float) -> Variant:
+	var top = null
+	for tri in tris:
+		var a: Vector3 = tri[0]
+		var b: Vector3 = tri[1]
+		var c: Vector3 = tri[2]
+		var det := (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z)
+		if absf(det) < 1e-9:
+			continue
+		var u := ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det
+		var v := ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det
+		if u < -0.0005 or v < -0.0005 or u + v > 1.0005:
+			continue
+		var y := u * a.y + v * b.y + (1.0 - u - v) * c.y
+		top = y if top == null else maxf(top, y)
+	return top

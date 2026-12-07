@@ -18,7 +18,10 @@ extends CanvasLayer
 @export var comms_controller_path: NodePath
 @export var gravity_path: NodePath
 @export var autopilot_path: NodePath
+@export var floating_origin_path: NodePath
 
+var floating_origin: HelgaFloatingOrigin
+var _heading := 0.0
 var aircraft: HelgaAircraftControl
 var aerodynamics: HelgaAerodynamics
 var flight_computer: HelgaFlightComputer
@@ -60,6 +63,9 @@ func _ready() -> void:
 	gravity = get_node_or_null(gravity_path) as HelgaGravity
 	autopilot = get_node_or_null(autopilot_path) as HelgaAutopilot
 	comms_controller = get_node_or_null(comms_controller_path) as HelgaCommsController
+	floating_origin = get_node_or_null(floating_origin_path) as HelgaFloatingOrigin
+	if aircraft != null:
+		(%HeatPanel as HelgaHeatPanel).attach(aircraft)
 
 func _process(_delta: float) -> void:
 	if aircraft == null or aerodynamics == null:
@@ -77,9 +83,38 @@ func _process(_delta: float) -> void:
 	%AltitudeLabel.text = "ALT  %6.1f m" % altitude
 	%VSpeedLabel.text = "V/S  %+5.1f m/s" % vertical_speed
 	%AoaLabel.text = "AOA  %+5.1f deg" % aoa
-	%HeadingLabel.text = "HDG  %03d" % int(_heading_degrees())
+	%AttitudeIndicator.set_attitude(aircraft.global_transform.basis)
+	_update_heading()
+	%HeadingLabel.text = "HDG  %s" % HelgaNavigation.bearing_text(_heading)
+	var world := aircraft.global_position
+	if floating_origin != null:
+		world = floating_origin.to_world(world)
+	var nav := HelgaNavigation.solve(world)
+	%CompassTape.set_values(_heading, nav.field_bearing_deg, nav.field_distance_m >= HelgaNavigation.FIELD_BEARING_MIN_M)
+	%Hsi.set_values(_heading, nav)
 	%ThrottleLabel.text = "THR  %3d%%" % int(aircraft.throttle * 100.0)
-	%FlapsLabel.text = "FLP  %3d%%" % int(aerodynamics.flaps * 100.0)
+	# As a share of landing flaps, so full flaps read 100%.
+	%FlapsLabel.text = "FLP  %3d%%%s" % [roundi(aerodynamics.flaps / HelgaAircraftControl.FULL_FLAPS * 100.0), "  SLATS" if aerodynamics.flaps > 0.0 else ""]
+	if aircraft.weight_on_wheels != null:
+		%WowLabel.text = "WOW  GROUND" if aircraft.weight_on_wheels.on_ground() else "WOW  AIR"
+	var spoilers_up := aerodynamics.spoilers > 0.01
+	%SpoilerLabel.text = "SPLR  UP" if spoilers_up else "SPLR  STOWED"
+	%SpoilerLabel.modulate = Color(1.0, 0.65, 0.2) if spoilers_up else Color.WHITE
+	var braking := aircraft.brake > 0.0
+	%BrakeLabel.text = "BRK  ON" if braking else "BRK  OFF"
+	%BrakeLabel.modulate = Color(1.0, 0.65, 0.2) if braking else Color.WHITE
+	# What the stick is sending, so a drifting twist or a dropped USB link shows.
+	if aircraft.hotas != null and aircraft.hotas.is_present() and not aircraft.hotas.has_stick():
+		%StickLabel.text = "STICK NOT CONNECTED"
+		%StickLabel.modulate = Color(1.0, 0.3, 0.2)
+	else:
+		%StickLabel.text = "STICK P%+4d R%+4d Y%+4d" % [roundi(aircraft.pilot_pitch * 100.0), roundi(aircraft.pilot_roll * 100.0), roundi(aircraft.pilot_yaw * 100.0)]
+		%StickLabel.modulate = Color.WHITE
+	var trim := roundi(aircraft.pitch_trim * 100.0)
+	if trim == 0:
+		%TrimLabel.text = "TRIM  0%"
+	else:
+		%TrimLabel.text = "TRIM  %d%% NOSE %s" % [absi(trim), "UP" if trim > 0 else "DOWN"]
 	if pitch_law != null:
 		%PitchLawLabel.text = pitch_law.get_status_text()
 
@@ -93,7 +128,9 @@ func _process(_delta: float) -> void:
 
 	if propulsion != null:
 		%ThrustLabel.text = "THRUST %4d kN" % int(propulsion.get_total_thrust() / 1000.0)
-		%PowerLabel.text = "PWR  %3d%%" % int(propulsion.get_power_reserve() * 100.0)
+		var lit := propulsion.is_afterburner_active()
+		%AfterburnerLabel.text = "A/B  ON" if lit else "A/B  OFF"
+		%AfterburnerLabel.modulate = Color(1.0, 0.65, 0.2) if lit else Color.WHITE
 
 	if gravity != null and flight_computer != null:
 		var orbit_relevant := flight_computer.get_current_state() in ORBITAL_VELOCITY_RELEVANT_STATES
@@ -144,10 +181,7 @@ func _process(_delta: float) -> void:
 
 	if comms_controller != null:
 		%CommsLogLabel.text = "\n".join(comms_controller.get_log_lines())
-		if comms_controller.has_pending_readback():
-			%CommsPromptLabel.text = "[T] READBACK TO %s" % comms_controller.get_pending_station()
-		else:
-			%CommsPromptLabel.text = ""
+		%CommsPromptLabel.text = comms_controller.get_prompt_text()
 
 	var warning_text := ""
 	if flight_computer != null:
@@ -162,9 +196,9 @@ func _process(_delta: float) -> void:
 				warning_text = "GEAR UP"
 	%WarningLabel.text = warning_text
 
-func _heading_degrees() -> float:
+## Pointing nearly straight up or down, the heading has no meaning, so the
+## last one is kept.
+func _update_heading() -> void:
 	var forward := -aircraft.global_transform.basis.z
-	var heading := rad_to_deg(atan2(forward.x, -forward.z))
-	if heading < 0.0:
-		heading += 360.0
-	return heading
+	if Vector2(forward.x, forward.z).length() > 0.02:
+		_heading = HelgaNavigation.compass_deg(forward)
