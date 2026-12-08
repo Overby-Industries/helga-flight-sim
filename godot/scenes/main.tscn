@@ -206,9 +206,6 @@ landing_gear_path = NodePath("../LandingGear")
 [node name="GroundHandling" type="Node" parent="HelgaAircraft"]
 script = ExtResource("24")
 
-[node name="HeatSensors" type="Node" parent="HelgaAircraft"]
-script = ExtResource("25")
-
 [node name="Windscreens" type="Node3D" parent="HelgaAircraft"]
 script = ExtResource("16")
 airframe_path = NodePath("../Visual")
@@ -218,6 +215,9 @@ script = ExtResource("20")
 airframe_path = NodePath("../Visual")
 aerodynamics_path = NodePath("../Aerodynamics")
 
+[node name="HeatSensors" type="Node" parent="HelgaAircraft"]
+script = ExtResource("25")
+
 [node name="ChaseCamera" type="Camera3D" parent="HelgaAircraft"]
 position = Vector3(0, 11, 48)
 rotation_degrees = Vector3(-13, 0, 0)
@@ -225,7 +225,7 @@ current = true
 far = 90000.0
 
 [node name="CockpitCamera" type="Camera3D" parent="HelgaAircraft"]
-position = Vector3(-0.55, 1.95, -12.5)
+position = Vector3(-0.7, 1.85, -12.5)
 fov = 80.0
 far = 90000.0
 

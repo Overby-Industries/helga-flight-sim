@@ -1,46 +1,52 @@
 class_name HelgaWindscreens
 extends Node3D
-## Cockpit windscreens: the wrap-around crescent from the pilot's front
-## and side sketches, split by slim posts into a pane for each pilot and
-## a quarter window on each side. The openings are real, so the cockpit
-## camera looks out through them.
+## Cockpit windows: two teardrops, one each side of the nose's centre line,
+## after the pilot's sketch. Each narrows to a squared-off bottom low and
+## near the centre line and swells to a round end high and outboard, so
+## from the side it reads as a swept teardrop, forward and low to aft and
+## high, and from the front the pair look like eyes. The openings are real,
+## so the cockpit camera looks out through them.
 ##
-## The outline is drawn as the sketches' FRONT view: a band between a
-## sill curve and a head curve across x = -half_width .. +half_width.
-## The nose only gets wider and taller going aft, so each (x, y) in that
-## view is exactly one point on the hull. At load this node:
-##  * swaps the hull's material for one that cuts the band out and paints
+## The right window's outline is drawn as the sketch's FRONT view (x, y) and
+## mirrored for the left. The nose only gets wider and taller going aft, so
+## each (x, y) in that view is exactly one point on the hull. At load this
+## node:
+##  * swaps the hull's material for one that cuts the windows out and paints
 ##    the inside of the shell as a dark cockpit liner,
-##  * builds tinted glass that follows the hull surface (dark from
-##    outside, nearly clear from inside), and the frame and posts.
-## Like the wheel wells, it works on whatever .glb is loaded, so the
-## model file never needs editing. It must come after LandingGear in the
-## scene, which rebuilds the hull mesh when it cuts the wheel wells.
+##  * builds tinted glass that follows the hull surface (dark from outside,
+##    nearly clear from inside), and a frame around each window.
+## Like the wheel wells, it works on whatever .glb is loaded, so the model
+## file never needs editing. It must come after LandingGear in the scene,
+## which rebuilds the hull mesh when it cuts the wheel wells.
 ##
 ## Coordinates are in the aircraft's own space (forward = -Z, up = +Y).
 ## This node must sit at an identity transform under the aircraft.
 
 @export var airframe_path: NodePath
 
-@export_group("Outline (front view, metres)")
-@export var half_width: float = 1.2
-@export var sill_center_y: float = 1.58
-@export var sill_corner_y: float = 1.82
-@export var head_center_y: float = 2.2
-@export var head_corner_y: float = 2.26
-## Frame posts between panes. Empty gives a one-piece windscreen.
-@export var post_x: PackedFloat32Array = PackedFloat32Array([-0.9, 0.0, 0.9])
+@export_group("Right window, front view (metres)")
+## The squared-off bottom: its height, and where it starts and ends across.
+@export var bottom_y := 1.2
+@export var bottom_inner_x := 0.36
+@export var bottom_outer_x := 0.74
+## Radius of the bottom's two corners.
+@export var corner_radius := 0.09
+## The round end, high and outboard: its centre and radius.
+@export var round_center := Vector2(1.02, 1.88)
+@export var round_radius := 0.40
+## How far each long side bows outward, as a share of its length (0 is
+## straight).
+@export var side_bow := 0.04
 
-## The front-view outline is only applied forward of this station, so it
-## can never cut anything farther aft.
+## The outline is only applied forward of this station, so it can never cut
+## anything farther aft.
 const AFT_LIMIT_Z := -8.0
 const FRAME_RADIUS := 0.032
-const POST_RADIUS := 0.02
 ## Passes that round off the frame where it crosses the nose's flat facets.
 ## Each moves it only millimetres, so it still covers the cut edge.
 const FRAME_SMOOTHING := 6
-const GLASS_COLUMNS := 64
-const GLASS_ROWS := 8
+const OUTLINE_POINTS := 56 ## the most the hull shader takes
+const GLASS_SPACING := 0.05 ## metres between the glass mesh's points
 
 const HULL_SHADER := """
 shader_type spatial;
@@ -50,21 +56,34 @@ uniform float skin_metallic;
 uniform float skin_roughness;
 uniform vec4 liner_color : source_color;
 uniform mat4 to_aircraft;
-uniform float half_width;
-uniform vec2 sill;
-uniform vec2 head;
+uniform vec2 window_outline[56];
+uniform int window_points;
+uniform vec4 window_box; // the right window's outline: min x, min y, max x, max y
 uniform float aft_limit_z;
 varying vec3 craft_pos;
 void vertex() {
 	craft_pos = (to_aircraft * vec4(VERTEX, 1.0)).xyz;
 }
-void fragment() {
-	float u = craft_pos.x / half_width;
-	if (abs(u) < 1.0 && craft_pos.z < aft_limit_z) {
-		float curve = u * u;
-		if (craft_pos.y > mix(sill.x, sill.y, curve) && craft_pos.y < mix(head.x, head.y, curve)) {
-			discard;
+bool in_window(vec2 p) {
+	if (p.x < window_box.x || p.y < window_box.y || p.x > window_box.z || p.y > window_box.w) {
+		return false;
+	}
+	bool inside = false;
+	int j = window_points - 1;
+	for (int i = 0; i < window_points; i++) {
+		vec2 a = window_outline[i];
+		vec2 b = window_outline[j];
+		if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+			inside = !inside;
 		}
+		j = i;
+	}
+	return inside;
+}
+void fragment() {
+	// The left window is the right one mirrored.
+	if (craft_pos.z < aft_limit_z && in_window(vec2(abs(craft_pos.x), craft_pos.y))) {
+		discard;
 	}
 	if (FRONT_FACING) {
 		ALBEDO = skin_color.rgb;
@@ -100,29 +119,118 @@ void fragment() {
 }
 """
 
+## Each window, built at load: side (-1 left, +1 right), its front-view
+## outline, the outline on the hull, the glass's triangles seen from above
+## (x, z), and the hull point and outward normal at its middle. For the
+## heat sensors and the HUD's planform.
+var windows: Array[Dictionary] = []
+
 ## Forward hull triangles in aircraft space: [[p0, p1, p2], [n0, n1, n2]].
 var _skin: Array = []
+var _outline := PackedVector2Array()
 
 func _ready() -> void:
+	_outline = outline()
 	var airframe := get_node_or_null(airframe_path)
 	var hull: MeshInstance3D = null
 	if airframe != null:
 		hull = airframe.find_child("Body", true, false) as MeshInstance3D
 	if hull == null or hull.mesh == null:
-		push_warning("HelgaWindscreens: no 'Body' mesh in the airframe, so no windscreens")
+		push_warning("HelgaWindscreens: no 'Body' mesh in the airframe, so no windows")
 		return
 	var aircraft := get_parent() as Node3D
 	var to_aircraft := aircraft.global_transform.affine_inverse() * hull.global_transform
 	_collect_forward_skin(hull.mesh, to_aircraft)
 	_cut_hull(hull, to_aircraft)
-	_build_glass()
-	_build_frame()
+	var glass := SurfaceTool.new()
+	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var frame := SurfaceTool.new()
+	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1, 1]:
+		var shape := PackedVector2Array()
+		for p in _outline:
+			shape.append(Vector2(p.x * side, p.y))
+		var from_above := _add_glass(glass, shape)
+		var path: Array = []
+		var on_hull := PackedVector3Array()
+		for p in shape:
+			var hit := _surface(p.x, p.y)
+			path.append(hit)
+			if not hit.is_empty():
+				on_hull.append(hit[0])
+		path.append(path[0])
+		_add_tube(frame, path, FRAME_RADIUS)
+		var middle := _surface(_centroid(shape).x, _centroid(shape).y)
+		windows.append({"side": side, "outline": shape, "outline_3d": on_hull, "top_triangles": from_above,
+				"center": middle[0] if not middle.is_empty() else Vector3.ZERO,
+				"normal": middle[1] if not middle.is_empty() else Vector3.UP})
+	_add_glass_node(glass)
+	_add_frame_node(frame)
 
-func sill_y(x: float) -> float:
-	return lerpf(sill_center_y, sill_corner_y, pow(x / half_width, 2.0))
+## The right window's front-view outline, counterclockwise: the squared
+## bottom, the outer side up to the round end, around it, and the inner side
+## back down. Each long side is tangent to the round end, and bows out a
+## little; the bottom's corners are rounded.
+func outline() -> PackedVector2Array:
+	var inner := Vector2(bottom_inner_x, bottom_y)
+	var outer := Vector2(bottom_outer_x, bottom_y)
+	var leave := _tangent(outer, 1.0) # where the outer side meets the round end
+	var join := _tangent(inner, -1.0) # and the inner side
+	var corner_points := 5
+	var side_points := 6
+	var bottom_points := 4
+	var arc_points := OUTLINE_POINTS - 2 * (corner_points + side_points) - bottom_points
+	var out := PackedVector2Array()
+	# The bottom, inner corner to outer corner.
+	out.append_array(_corner(join, inner, outer, corner_points))
+	for i in range(1, bottom_points + 1):
+		out.append(inner.lerp(outer, float(i) / (bottom_points + 1)))
+	out.append_array(_corner(inner, outer, leave, corner_points))
+	# The outer side up to the round end.
+	out.append_array(_bowed(outer, leave, side_points))
+	# Around the round end, counterclockwise, from one tangent to the other.
+	var from := (leave - round_center).angle()
+	var to := (join - round_center).angle()
+	while to <= from:
+		to += TAU
+	for i in arc_points:
+		var angle := lerpf(from, to, float(i) / (arc_points - 1))
+		out.append(round_center + Vector2.from_angle(angle) * round_radius)
+	# The inner side back down to the bottom.
+	out.append_array(_bowed(join, inner, side_points))
+	return out
 
-func head_y(x: float) -> float:
-	return lerpf(head_center_y, head_corner_y, pow(x / half_width, 2.0))
+## Where a line from `from` touches the round end: on the side that leaves
+## the circle on the line's left (sign 1) or right (sign -1), going up.
+func _tangent(from: Vector2, sign_: float) -> Vector2:
+	var to_center := round_center - from
+	var spread := asin(clampf(round_radius / to_center.length(), -1.0, 1.0))
+	var direction := to_center.normalized().rotated(-sign_ * spread)
+	var reach := sqrt(maxf(to_center.length_squared() - round_radius * round_radius, 0.0))
+	return from + direction * reach
+
+## Points strictly between a and b along a side bowed gently outward (away
+## from the round end's centre).
+func _bowed(a: Vector2, b: Vector2, count: int) -> PackedVector2Array:
+	var bow := (b - a).orthogonal().normalized() * (b - a).length() * side_bow
+	if bow.dot((a + b) * 0.5 - round_center) < 0.0:
+		bow = -bow
+	var control := (a + b) * 0.5 + bow
+	var out := PackedVector2Array()
+	for i in range(1, count + 1):
+		var t := float(i) / (count + 1)
+		out.append(a.lerp(control, t).lerp(control.lerp(b, t), t))
+	return out
+
+## A rounded corner at `at`, between the edges from `before` and to `after`.
+func _corner(before: Vector2, at: Vector2, after: Vector2, count: int) -> PackedVector2Array:
+	var start := at + (before - at).normalized() * corner_radius
+	var finish := at + (after - at).normalized() * corner_radius
+	var out := PackedVector2Array()
+	for i in count:
+		var t := float(i) / (count - 1)
+		out.append(start.lerp(at, t).lerp(at.lerp(finish, t), t))
+	return out
 
 func _cut_hull(hull: MeshInstance3D, to_aircraft: Transform3D) -> void:
 	var original := hull.get_active_material(0) as BaseMaterial3D
@@ -135,15 +243,32 @@ func _cut_hull(hull: MeshInstance3D, to_aircraft: Transform3D) -> void:
 	mat.set_shader_parameter("skin_roughness", original.roughness if original != null else 0.55)
 	mat.set_shader_parameter("liner_color", Color(0.09, 0.095, 0.11))
 	mat.set_shader_parameter("to_aircraft", Projection(to_aircraft))
-	mat.set_shader_parameter("half_width", half_width)
-	mat.set_shader_parameter("sill", Vector2(sill_center_y, sill_corner_y))
-	mat.set_shader_parameter("head", Vector2(head_center_y, head_corner_y))
+	mat.set_shader_parameter("window_outline", _outline)
+	mat.set_shader_parameter("window_points", _outline.size())
+	var box := _bounds(_outline)
+	mat.set_shader_parameter("window_box", Vector4(box.position.x, box.position.y, box.end.x, box.end.y))
 	mat.set_shader_parameter("aft_limit_z", AFT_LIMIT_Z)
 	hull.material_override = mat
 
+func _bounds(poly: PackedVector2Array) -> Rect2:
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		box = box.expand(p)
+	return box
+
+func _centroid(poly: PackedVector2Array) -> Vector2:
+	var area := 0.0
+	var c := Vector2.ZERO
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		var cross := a.cross(b)
+		area += cross
+		c += (a + b) * cross
+	return c / (3.0 * area)
+
 func _collect_forward_skin(mesh: Mesh, xform: Transform3D) -> void:
-	var low := minf(sill_center_y, sill_corner_y)
-	var high := maxf(head_center_y, head_corner_y)
+	var box := _bounds(_outline).grow(0.1)
 	for s in mesh.get_surface_count():
 		var arrays := mesh.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -159,7 +284,8 @@ func _collect_forward_skin(mesh: Mesh, xform: Transform3D) -> void:
 				n.append((xform.basis * normals[indices[t + k]]).normalized())
 			var lo := p[0].min(p[1]).min(p[2])
 			var hi := p[0].max(p[1]).max(p[2])
-			if lo.z < AFT_LIMIT_Z and hi.x >= -half_width and lo.x <= half_width and hi.y >= low and lo.y <= high:
+			# Either window: the mirrored box covers both sides.
+			if lo.z < AFT_LIMIT_Z and hi.x >= -box.end.x and lo.x <= box.end.x and hi.y >= box.position.y and lo.y <= box.end.y:
 				_skin.append([p, n])
 
 ## Hull point seen at (x, y) from straight ahead, as [position, normal];
@@ -186,39 +312,60 @@ func _surface(x: float, y: float) -> Array:
 			best = [Vector3(x, y, z), normal.normalized()]
 	return best
 
-func _build_glass() -> void:
-	var grid: Array = []
-	for i in GLASS_COLUMNS + 1:
-		var x := lerpf(-half_width, half_width, float(i) / GLASS_COLUMNS)
-		var column: Array = []
-		for j in GLASS_ROWS + 1:
-			column.append(_surface(x, lerpf(sill_y(x), head_y(x), float(j) / GLASS_ROWS)))
-		grid.append(column)
-
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+## Glass over one window: points spread through its front-view outline,
+## triangulated, and each laid on the hull so the glass follows its curve.
+## Returns the triangles seen from above, as (x, z) corners.
+func _add_glass(st: SurfaceTool, shape: PackedVector2Array) -> PackedVector2Array:
+	var from_above := PackedVector2Array()
+	var points := shape.duplicate()
+	var box := _bounds(shape)
+	var y := box.position.y + GLASS_SPACING * 0.5
+	while y < box.end.y:
+		var x := box.position.x + GLASS_SPACING * 0.5
+		while x < box.end.x:
+			var p := Vector2(x, y)
+			# Inside, and not crowding the edge.
+			if Geometry2D.is_point_in_polygon(p, shape) and _edge_distance(p, shape) > GLASS_SPACING * 0.4:
+				points.append(p)
+			x += GLASS_SPACING
+		y += GLASS_SPACING
+	var on_hull: Array = []
+	for p in points:
+		on_hull.append(_surface(p.x, p.y))
 	var missed := 0
-	for i in GLASS_COLUMNS:
-		for j in GLASS_ROWS:
-			var quad := [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
-			if quad.any(func(v): return v.is_empty()):
-				missed += 1
-				continue
-			for tri in [[0, 1, 2], [0, 2, 3]]:
-				var a: Array = quad[tri[0]]
-				var b: Array = quad[tri[1]]
-				var c: Array = quad[tri[2]]
-				# Godot's front faces wind clockwise: keep them outward.
-				if (b[0] - a[0]).cross(c[0] - a[0]).dot(a[1]) > 0.0:
-					var swap := b
-					b = c
-					c = swap
-				for v in [a, b, c]:
-					st.set_normal(v[1])
-					st.add_vertex(v[0])
+	var triangles := Geometry2D.triangulate_delaunay(points)
+	for t in range(0, triangles.size(), 3):
+		var ids := [triangles[t], triangles[t + 1], triangles[t + 2]]
+		var middle: Vector2 = (points[ids[0]] + points[ids[1]] + points[ids[2]]) / 3.0
+		if not Geometry2D.is_point_in_polygon(middle, shape):
+			continue
+		var a: Array = on_hull[ids[0]]
+		var b: Array = on_hull[ids[1]]
+		var c: Array = on_hull[ids[2]]
+		if a.is_empty() or b.is_empty() or c.is_empty():
+			missed += 1
+			continue
+		# Godot's front faces wind clockwise: keep them outward.
+		if (b[0] - a[0]).cross(c[0] - a[0]).dot(a[1]) > 0.0:
+			var swap := b
+			b = c
+			c = swap
+		for v in [a, b, c]:
+			st.set_normal(v[1])
+			st.add_vertex(v[0])
+			from_above.append(Vector2(v[0].x, v[0].z))
 	if missed > 0:
-		push_warning("HelgaWindscreens: %d glass cells fall outside the nose; check the outline" % missed)
+		push_warning("HelgaWindscreens: %d glass triangles fall outside the nose; check the outline" % missed)
+	return from_above
 
+func _edge_distance(p: Vector2, shape: PackedVector2Array) -> float:
+	var best := INF
+	for i in shape.size():
+		var closest := Geometry2D.get_closest_point_to_segment(p, shape[i], shape[(i + 1) % shape.size()])
+		best = minf(best, p.distance_to(closest))
+	return best
+
+func _add_glass_node(st: SurfaceTool) -> void:
 	var shader := Shader.new()
 	shader.code = GLASS_SHADER
 	var mat := ShaderMaterial.new()
@@ -232,30 +379,7 @@ func _build_glass() -> void:
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(glass)
 
-## Outer frame and posts, all in one mesh.
-func _build_frame() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var outline: Array = []
-	for i in GLASS_COLUMNS + 1:
-		var x := lerpf(-half_width, half_width, float(i) / GLASS_COLUMNS)
-		outline.append(_surface(x, sill_y(x)))
-	for j in range(1, GLASS_ROWS):
-		outline.append(_surface(half_width, lerpf(sill_y(half_width), head_y(half_width), float(j) / GLASS_ROWS)))
-	for i in GLASS_COLUMNS + 1:
-		var x := lerpf(half_width, -half_width, float(i) / GLASS_COLUMNS)
-		outline.append(_surface(x, head_y(x)))
-	for j in range(1, GLASS_ROWS):
-		outline.append(_surface(-half_width, lerpf(head_y(-half_width), sill_y(-half_width), float(j) / GLASS_ROWS)))
-	outline.append(outline[0])
-	_add_tube(st, outline, FRAME_RADIUS)
-
-	for x in post_x:
-		var post: Array = []
-		for j in GLASS_ROWS + 1:
-			post.append(_surface(x, lerpf(sill_y(x), head_y(x), float(j) / GLASS_ROWS)))
-		_add_tube(st, post, POST_RADIUS)
-
+func _add_frame_node(st: SurfaceTool) -> void:
 	var frame := MeshInstance3D.new()
 	frame.name = "Frame"
 	frame.mesh = st.commit()

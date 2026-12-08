@@ -32,6 +32,7 @@ const LABEL_LEFT := ["SPINE", "TAIL"]
 
 var sensors: HelgaHeatSensors
 var surfaces: HelgaControlSurfaces
+var windscreens: HelgaWindscreens
 var _airframe: Array[PackedVector2Array] = []
 var _nacelles: Array[PackedVector2Array] = []
 ## Each outline's triangles, worked out once: the shapes only move and scale.
@@ -39,6 +40,8 @@ var _airframe_triangles: Array[PackedInt32Array] = []
 var _nacelle_triangles: Array[PackedInt32Array] = []
 ## Traced once per session: the airframe doesn't change between flights.
 static var _traced: Dictionary = {}
+## Index lists 0..n-1 for drawing triangle lists, by length.
+var _corner_order: Dictionary = {}
 var _bounds := Rect2()
 var _ready_to_draw := false
 ## Planform (aircraft x, z) to panel pixels.
@@ -56,6 +59,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func attach(aircraft: Node3D) -> void:
 	sensors = aircraft.get_node_or_null("HeatSensors") as HelgaHeatSensors
 	surfaces = aircraft.get_node_or_null("ControlSurfaces") as HelgaControlSurfaces
+	windscreens = aircraft.get_node_or_null("Windscreens") as HelgaWindscreens
 	if _traced.is_empty():
 		var skip: Array[String] = ["LandingGear", "ChaseCamera", "CockpitCamera", "Glass", "Frame", "EngineNacelles"]
 		var frame: Array[Node] = []
@@ -120,6 +124,8 @@ func _draw() -> void:
 		var pts := _to_panel(_airframe[i])
 		_fill(pts, _airframe_triangles[i], Color(0.30, 0.38, 0.50, 0.55))
 		_outline(pts, Color(0.80, 0.92, 1.0, 0.9), 1.5)
+	if windscreens != null:
+		_draw_windows()
 	if surfaces != null:
 		_draw_surfaces()
 	for i in _nacelles.size():
@@ -170,6 +176,27 @@ func _draw_surfaces() -> void:
 					fill = Color(0.55, 0.85, 1.0, 0.25 + 0.4 * angle)
 		draw_colored_polygon(pts, fill)
 		_outline(pts, edge, 1.2)
+
+## The cockpit windows, seen from above, tinted by their sensors. Their
+## outlines fold over the nose's shoulder seen from above, so the fill is
+## the glass's own triangles, drawn in planform metres.
+func _draw_windows() -> void:
+	for window in windscreens.windows:
+		var fill := Color(0.10, 0.22, 0.40, 0.85)
+		var sensor := sensors.find("WINDOW L" if window["side"] < 0 else "WINDOW R")
+		if sensor != null:
+			fill = fill.lerp(heat_color(sensor.temperature_c()), clampf(sensor.temperature_c() / 300.0, 0.0, 0.7))
+		var triangles: PackedVector2Array = window.get("top_triangles", PackedVector2Array())
+		if triangles.size() >= 3:
+			if not _corner_order.has(triangles.size()):
+				_corner_order[triangles.size()] = PackedInt32Array(range(triangles.size()))
+			draw_set_transform(_origin, 0.0, Vector2(_scale, _scale))
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _corner_order[triangles.size()], triangles, PackedColorArray([fill]))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var pts := PackedVector2Array()
+		for p in window["outline_3d"]:
+			pts.append(_origin + Vector2(p.x, p.z) * _scale)
+		_outline(pts, Color(0.80, 0.92, 1.0, 0.95), 1.2)
 
 ## Each moving surface's deflection, trailing edge down positive, drawn over
 ## the nacelles (which hide most of the plain flaps from above).
@@ -233,9 +260,9 @@ func _draw_scale(font: Font, small: int, y: float) -> void:
 
 ## Fills an outline from its triangles, worked out beforehand.
 func _fill(pts: PackedVector2Array, triangles: PackedInt32Array, color: Color) -> void:
-	if triangles.is_empty():
-		draw_colored_polygon(pts, color) # couldn't be triangulated ahead
-	else:
+	# An outline that couldn't be triangulated ahead is left unfilled
+	# rather than tried again (and failing) every frame.
+	if not triangles.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), triangles, pts, PackedColorArray([color]))
 
 func _outline(pts: PackedVector2Array, color: Color, width: float) -> void:
