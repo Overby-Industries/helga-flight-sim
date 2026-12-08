@@ -23,8 +23,7 @@
 // space (not chunk-local), so adjacent chunks' shared edge vertices
 // always agree exactly -- no seams. That raw noise is then blended
 // toward exactly zero within flatten_radius_m of the world origin (where
-// main.tscn's existing flat "Ground" plane and the aircraft's spawn/
-// runway sit), ramping up to full relief by flatten_radius_m +
+// the airfield and the aircraft's spawn sit), ramping up to full relief by flatten_radius_m +
 // flatten_blend_m out. This is what keeps HelgaFlightComputer's altitude
 // guard conditions (which read the aircraft's raw world-Y position, see
 // aircraft_control.gd) and the gear-contact physics honest: the ground
@@ -43,8 +42,9 @@
 // separate trimeshes: about a third of seam crossings in testing threw
 // the nose up or down at up to 70 deg/s. Within a single mesh the
 // physics engine ignores flat internal edges, and no crossing jolted.
-// This collision also covers the runway, so main.tscn's flat "Ground"
-// plane is visual only.
+// This collision also covers the runway, and the terrain is the only ground
+// drawn there: main.tscn's flat 4 km "Ground" plane, which coincided with
+// it at Y=0, was removed on 2026-12-08.
 //
 // Floating origin: the scene is periodically re-centred on the aircraft
 // (see godot/scripts/floating_origin.gd) to keep single-precision
@@ -81,6 +81,10 @@ private:
 
     Ref<FastNoiseLite> noise;
     Ref<StandardMaterial3D> material;
+    // Draws the ground when set; main.tscn gives it terrain.gdshader, which
+    // colours and hazes it to match the planet the sky draws beyond it. The
+    // fallback is the plain height-coloured material above.
+    Ref<Material> terrain_material;
 
     std::vector<Chunk> chunks;
     Vector2i center_cell = Vector2i(0, 0);
@@ -159,6 +163,8 @@ public:
     void set_flatten_radius_m(double v) { flatten_radius_m = v; }
     double get_flatten_blend_m() const { return flatten_blend_m; }
     void set_flatten_blend_m(double v) { flatten_blend_m = v; }
+    Ref<Material> get_terrain_material() const { return terrain_material; }
+    void set_terrain_material(const Ref<Material> &p_material) { terrain_material = p_material; }
     double get_hide_above_altitude_m() const { return hide_above_altitude_m; }
     void set_hide_above_altitude_m(double v) { hide_above_altitude_m = v; }
 

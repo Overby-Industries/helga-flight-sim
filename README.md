@@ -1,10 +1,10 @@
 # Project Helga (working title)
 
-[![Version](https://img.shields.io/badge/Version-1.0.8--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
+[![Version](https://img.shields.io/badge/Version-1.0.9--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
 [![Play on itch.io](https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio)](https://overby-industries.itch.io/project-helga-ssto-44-starlifter-ii-flight-simulator)
 
-A small, focused **flight simulator** built around Overby Industries'
-Starlifter II ("Helga") -- a real-aerodynamics SSTO. This is not a
+A large, deep **aerospace flight simulator** built around Overby
+Industries' Starlifter II ("Helga") -- a real-aerodynamics SSTO. This is not a
 rocket-part sandbox: there's no assembly. A handful of Starlifter II
 prototypes already exist in-universe, and the player is a test pilot
 flying a finished airframe through its full envelope -- preflight,
@@ -20,17 +20,22 @@ https://overbyindustries.space/aerospace and its Propulsion,
 Operating Systems, Flight Controls, and Airframe subpages -- and
 should be treated as source material for this sim, not reinvented.
 
-This is one of two small titles meant to help establish the studio
-(the other is [Asteroid Miner](../asteroid-miner)) -- scoped
-intentionally small so it can actually ship, rather than growing into
-another Aevoria-sized project.
+It started as one of two small titles meant to help establish the
+studio (the other is [Asteroid Miner](../asteroid-miner)). Since
+December 2026 it's meant to be big instead: orbital flight mechanics make
+it complex in itself, so it's built to scale, aiming at superb flying and
+high-quality graphics, from the runway to orbit and back.
 
 ## Concept
 
 - **Fly, don't build.** No assembly/part-sandbox -- Helga is already a
   complete prototype. The loop is one sortie: preflight checklist,
-  ATC comms for taxi/departure/approach, ascent to LEO, brief on-orbit
-  ops, reentry and aerobraking, landing, and a flight-test debrief.
+  ATC comms for taxi/departure/approach, ascent to LEO, orbital flight
+  (station keeping with the ABEP units), reentry and aerobraking,
+  landing, and a flight-test debrief.
+- **A whole planet**: the horizon dips and curves as Helga climbs, and
+  from orbit the Earth is a ball with a thin blue limb, under a sky with
+  real atmospheric scattering and stars.
 - **Real flight aerodynamics** through the full envelope -- lift,
   drag, angle of attack, stall, spin, all modeled for real.
 - **Real ATC comms** for ground, tower, departure, and approach, with
@@ -69,7 +74,9 @@ Playable alpha. The airframe comes from XFLR5 geometry, with four
 propulsion units (movable inlet spikes) on over-the-wing pylons like the
 HondaJet's, retractable gear in wheel-well
 bays, two teardrop cockpit windows and moving control surfaces (clamshell
-flaperons, flaps, slats, spoilers and center tail). It flies from a
+flaperons, flaps, slats, spoilers and center tail), in a Shuttle-style
+livery: white on top, black tiles underneath, carbon-carbon leading
+edges. It flies from a
 Thrustmaster T.16000M FCS stick and TWCS throttle or from the keyboard,
 with an attitude indicator, compass and HSI on the HUD, jet and rocket
 engine sound and spoken radio calls. It starts parked on the apron of an
@@ -80,8 +87,11 @@ reaches Mach 7, and flies an ILS approach to a landing. The preflight
 checklist, ATC comms, reentry system, replay and debrief screen are in
 the game, with 19 skin temperature sensors (nose, leading edges, inlet
 lips, cockpit windows, underside and control surfaces) on a planform
-display. There are
-no cockpit instruments yet, and orbit hasn't been reached in testing.
+display. The sky is a whole planet: the horizon curves with altitude,
+the ground and its haze blend into the planet seen from high up, and the
+stars show only above the limb. There are no cockpit instruments yet, and
+the physics has no orbital mechanics yet (gravity pulls straight down on
+a flat world), so a true orbit can't be flown.
 
 ## Playing the download
 

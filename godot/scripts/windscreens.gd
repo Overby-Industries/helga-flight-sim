@@ -11,8 +11,10 @@ extends Node3D
 ## mirrored for the left. The nose only gets wider and taller going aft, so
 ## each (x, y) in that view is exactly one point on the hull. At load this
 ## node:
-##  * swaps the hull's material for one that cuts the windows out and paints
-##    the inside of the shell as a dark cockpit liner,
+##  * swaps the hull's material for one that cuts the windows out, paints
+##    the hull in the livery (godot/shaders/livery.gdshaderinc) with black
+##    tiles framing each window, and paints the inside of the shell as a
+##    dark cockpit liner,
 ##  * builds tinted glass that follows the hull surface (dark from outside,
 ##    nearly clear from inside), and a frame around each window.
 ## Like the wheel wells, it works on whatever .glb is loaded, so the model
@@ -46,23 +48,27 @@ const FRAME_RADIUS := 0.032
 ## Each moves it only millimetres, so it still covers the cut edge.
 const FRAME_SMOOTHING := 6
 const OUTLINE_POINTS := 56 ## the most the hull shader takes
+## The band of black tiles framing each window (the livery's, see
+## godot/shaders/livery.gdshaderinc), measured from the front.
+const FRAME_TILES_M := 0.16
 const GLASS_SPACING := 0.05 ## metres between the glass mesh's points
 
 const HULL_SHADER := """
 shader_type spatial;
 render_mode cull_disabled;
-uniform vec4 skin_color : source_color;
-uniform float skin_metallic;
-uniform float skin_roughness;
+#include "res://shaders/livery.gdshaderinc"
 uniform vec4 liner_color : source_color;
 uniform mat4 to_aircraft;
 uniform vec2 window_outline[56];
 uniform int window_points;
 uniform vec4 window_box; // the right window's outline: min x, min y, max x, max y
 uniform float aft_limit_z;
+uniform float frame_width; // the black tiles framing each window, metres
 varying vec3 craft_pos;
+varying vec3 craft_normal;
 void vertex() {
 	craft_pos = (to_aircraft * vec4(VERTEX, 1.0)).xyz;
+	craft_normal = (to_aircraft * vec4(NORMAL, 0.0)).xyz;
 }
 bool in_window(vec2 p) {
 	if (p.x < window_box.x || p.y < window_box.y || p.x > window_box.z || p.y > window_box.w) {
@@ -80,15 +86,41 @@ bool in_window(vec2 p) {
 	}
 	return inside;
 }
+// How far p is from the window's outline, seen from the front.
+float outline_distance(vec2 p) {
+	float d = 1e9;
+	int j = window_points - 1;
+	for (int i = 0; i < window_points; i++) {
+		vec2 a = window_outline[j];
+		vec2 ab = window_outline[i] - a;
+		vec2 ap = p - a;
+		d = min(d, length(ap - ab * clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0)));
+		j = i;
+	}
+	return d;
+}
 void fragment() {
 	// The left window is the right one mirrored.
-	if (craft_pos.z < aft_limit_z && in_window(vec2(abs(craft_pos.x), craft_pos.y))) {
+	vec2 front = vec2(abs(craft_pos.x), craft_pos.y);
+	bool forward = craft_pos.z < aft_limit_z;
+	if (forward && in_window(front)) {
 		discard;
 	}
 	if (FRONT_FACING) {
-		ALBEDO = skin_color.rgb;
-		METALLIC = skin_metallic;
-		ROUGHNESS = skin_roughness;
+		// Black tiles frame each window, as on the Shuttle.
+		float framed = 0.0;
+		vec4 near = window_box + vec4(-frame_width, -frame_width, frame_width, frame_width);
+		if (forward && front.x > near.x && front.y > near.y && front.x < near.z && front.y < near.w) {
+			float d = outline_distance(front);
+			float soft = max(fwidth(d), 1e-4);
+			framed = 1.0 - smoothstep(frame_width - soft, frame_width + soft, d);
+		}
+		vec3 albedo;
+		float roughness;
+		livery(craft_pos, craft_normal, framed, albedo, roughness);
+		ALBEDO = albedo;
+		ROUGHNESS = roughness;
+		METALLIC = 0.0;
 	} else {
 		ALBEDO = liner_color.rgb;
 		METALLIC = 0.0;
@@ -233,15 +265,12 @@ func _corner(before: Vector2, at: Vector2, after: Vector2, count: int) -> Packed
 	return out
 
 func _cut_hull(hull: MeshInstance3D, to_aircraft: Transform3D) -> void:
-	var original := hull.get_active_material(0) as BaseMaterial3D
 	var shader := Shader.new()
 	shader.code = HULL_SHADER
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
-	mat.set_shader_parameter("skin_color", original.albedo_color if original != null else Color(0.65, 0.67, 0.8))
-	mat.set_shader_parameter("skin_metallic", original.metallic if original != null else 0.25)
-	mat.set_shader_parameter("skin_roughness", original.roughness if original != null else 0.55)
 	mat.set_shader_parameter("liner_color", Color(0.09, 0.095, 0.11))
+	mat.set_shader_parameter("frame_width", FRAME_TILES_M)
 	mat.set_shader_parameter("to_aircraft", Projection(to_aircraft))
 	mat.set_shader_parameter("window_outline", _outline)
 	mat.set_shader_parameter("window_points", _outline.size())

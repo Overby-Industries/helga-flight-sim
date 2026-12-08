@@ -99,6 +99,11 @@ func _ready() -> void:
 		_build_unit(x)
 	_build_webs()
 	_build_pylons()
+	# The cowls, webs and pylons wear the livery (HelgaLivery); the inlets,
+	# coils and nozzles stay bare metal.
+	for mesh in find_children("*", "MeshInstance3D", true, false):
+		if (mesh as MeshInstance3D).material_override == _skin:
+			mesh.add_to_group(HelgaLivery.SKIN_GROUP)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:

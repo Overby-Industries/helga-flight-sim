@@ -24,9 +24,9 @@ double smoothstep01(double t) {
 
 // Posterized dark/base/highlight/peak bands, echoing the palette
 // approach docs/DESIGN.md describes for the ported ProceduralArtGenerator
-// texturing tool -- the "base" band deliberately matches main.tscn's
-// existing flat Ground plane's albedo so the flattened zone (where both
-// coexist) reads as one continuous surface.
+// texturing tool -- the "base" band matches the flat Ground plane that
+// main.tscn used to draw over the airfield. Only the fallback material uses
+// these; terrain.gdshader colours the ground as the sky's planet does.
 Color color_for_height(double h) {
     if (h < -20.0) return Color(0.20, 0.32, 0.22);
     if (h < 80.0) return Color(0.30, 0.45, 0.28);
@@ -337,8 +337,8 @@ void HelgaTerrain::_ready() {
 
     material.instantiate();
     material->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
-    // The colors are sRGB, like the flat Ground plane's albedo. Read as
-    // linear they came out much paler, leaving the plane as dark stripes.
+    // The colors are sRGB. Read as linear they came out much paler than
+    // the old flat Ground plane, leaving it as dark stripes.
     material->set_flag(BaseMaterial3D::FLAG_SRGB_VERTEX_COLOR, true);
     // Cull disabled rather than hand-verified winding trusted alone --
     // same defensive choice src/airframe.h documents for its own
@@ -348,17 +348,18 @@ void HelgaTerrain::_ready() {
     material->set_cull_mode(BaseMaterial3D::CULL_DISABLED);
     material->set_roughness(0.95);
 
+    Ref<Material> drawn_with = terrain_material.is_valid() ? terrain_material : Ref<Material>(material);
     int span = grid_radius * 2 + 1;
     chunks.resize(static_cast<size_t>(span * span));
     for (auto &chunk : chunks) {
         chunk.mesh_instance = memnew(MeshInstance3D);
         add_child(chunk.mesh_instance);
-        chunk.mesh_instance->set_material_override(material);
+        chunk.mesh_instance->set_material_override(drawn_with);
     }
 
     distant_mesh = memnew(MeshInstance3D);
     add_child(distant_mesh);
-    distant_mesh->set_material_override(material);
+    distant_mesh->set_material_override(drawn_with);
 
     ground_body = memnew(StaticBody3D);
     add_child(ground_body);
@@ -407,6 +408,8 @@ void HelgaTerrain::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_flatten_radius_m", "value"), &HelgaTerrain::set_flatten_radius_m);
     ClassDB::bind_method(D_METHOD("get_flatten_blend_m"), &HelgaTerrain::get_flatten_blend_m);
     ClassDB::bind_method(D_METHOD("set_flatten_blend_m", "value"), &HelgaTerrain::set_flatten_blend_m);
+    ClassDB::bind_method(D_METHOD("get_terrain_material"), &HelgaTerrain::get_terrain_material);
+    ClassDB::bind_method(D_METHOD("set_terrain_material", "material"), &HelgaTerrain::set_terrain_material);
     ClassDB::bind_method(D_METHOD("get_hide_above_altitude_m"), &HelgaTerrain::get_hide_above_altitude_m);
     ClassDB::bind_method(D_METHOD("set_hide_above_altitude_m", "value"), &HelgaTerrain::set_hide_above_altitude_m);
     ClassDB::bind_method(D_METHOD("get_height_at", "scene_x", "scene_z"), &HelgaTerrain::get_height_at);
@@ -420,4 +423,5 @@ void HelgaTerrain::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "flatten_radius_m"), "set_flatten_radius_m", "get_flatten_radius_m");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "flatten_blend_m"), "set_flatten_blend_m", "get_flatten_blend_m");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hide_above_altitude_m"), "set_hide_above_altitude_m", "get_hide_above_altitude_m");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "terrain_material", PROPERTY_HINT_RESOURCE_TYPE, "Material"), "set_terrain_material", "get_terrain_material");
 }
