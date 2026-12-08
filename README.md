@@ -68,7 +68,7 @@ Full design rationale, including what was cut from the original pitch
 Playable alpha. The airframe comes from XFLR5 geometry, with four
 propulsion units (movable inlet spikes) on over-the-wing pylons like the
 HondaJet's, retractable gear in wheel-well
-bays, cockpit windscreens and moving control surfaces (clamshell
+bays, two teardrop cockpit windows and moving control surfaces (clamshell
 flaperons, flaps, slats, spoilers and center tail). It flies from a
 Thrustmaster T.16000M FCS stick and TWCS throttle or from the keyboard,
 with an attitude indicator, compass and HSI on the HUD, jet and rocket
@@ -78,8 +78,9 @@ a PAPI and a windsock, and taxis out with nosewheel steering and wheel
 brakes on tall landing gear. In scripted tests it taxis out, takes off,
 reaches Mach 7, and flies an ILS approach to a landing. The preflight
 checklist, ATC comms, reentry system, replay and debrief screen are in
-the game, with 17 skin temperature sensors (nose, leading edges, inlet
-lips, underside and control surfaces) on a planform display. There are
+the game, with 19 skin temperature sensors (nose, leading edges, inlet
+lips, cockpit windows, underside and control surfaces) on a planform
+display. There are
 no cockpit instruments yet, and orbit hasn't been reached in testing.
 
 ## Playing the download

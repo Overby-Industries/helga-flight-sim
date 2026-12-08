@@ -267,11 +267,20 @@ simplified guessing game:
   about 66 degrees, past the usual 63 degree guideline, so the nosewheel
   steering limits how hard the aircraft can turn (ground handling,
   below).
-- **Windscreens** (`windscreens.gd`): the wrap-around crescent from the
-  front and side sketches, outlined as a front-view band and cut from
-  the hull at load. Glass is dark from outside and nearly clear from
-  inside; the cockpit camera sits at the left (pilot) seat. Outline and
-  post positions are exported properties. No panel or seats yet.
+- **Cockpit windows** (`windscreens.gd`, after the pilot's sketches): two
+  teardrops, one each side of the nose's centre line. Each is drawn in the
+  front view: a broad, rounded front low and inboard (a flat bottom 0.38 m
+  across at y 1.2, from x 0.36 to 0.74, with 9 cm corners, so the two
+  fronts are 0.76 m apart), swelling to a 0.4 m round end high and
+  outboard (centred at x 1.02, y 1.88), mirrored for the left, and
+  projected onto the nose, which slopes up going aft. So from the side
+  each reads as a swept teardrop from station -15.9 to -10.4, and from the
+  front the pair look like eyes. The openings are cut from the hull at
+  load and framed; the glass is dark from outside and nearly clear from
+  inside. The cockpit camera, at the left (pilot) seat 0.7 m left of the
+  centre line and 1.85 m up, looks straight ahead through the left window
+  and out of the right one across the centre. The outline's numbers are
+  exported properties. No panel or seats yet.
 - **Control surfaces** (`control_surfaces.gd`, after the pilot's sketch):
   cut from the wing at load, so they sit flush when stowed. Clamshell
   flaperons outboard of the nacelles do roll (25 degrees at full stick),
@@ -423,7 +432,7 @@ it reads 2.2 g.
 
 ## Thermal survey (heat sensors)
 
-Seventeen skin temperature sensors (`heat_sensors.gd`) sit where
+Nineteen skin temperature sensors (`heat_sensors.gd`) sit where
 aerodynamic heating bites first, each over the skin material it would
 have and that material's limit:
 
@@ -436,6 +445,12 @@ have and that material's limit:
 | BELLY FWD/AFT, WING LOWER L/R | underside (the heat shield) | heat shield, 1260 C |
 | SPINE | top of the fuselage | nickel superalloy, 980 C |
 | FLAPERON L/R, FLAP L/R, TAIL | control surfaces, just behind the hinge | nickel superalloy, 980 C |
+| WINDOW L/R | middle of each cockpit window, facing the way its glass faces | fused-silica window, 800 C |
+
+The windows' limit is for the outer pane's seals and frame and for
+thermal stress; fused silica itself softens far hotter. Their sensors are
+placed from the windows as built, so they follow the outline if it
+changes.
 
 - **Model**: each sensor is a patch of skin with a heat capacity per
   square metre, heated by the air and cooled by its own radiation:
@@ -462,11 +477,14 @@ have and that material's limit:
   standard air): an SR-71 at Mach 3.2 and 24 km comes out at 353 C at the
   nose and 252 C on the fuselage (flown: about 315 and 260); an X-15 at
   Mach 6.7 and 31 km, 8 degrees angle of attack, at 639 C on the underside
-  (flown: about 650-700).
+  (flown: about 650-700). Helga's window, as it faces the air, comes
+  out at 276 C at Mach 3.2 and 24 km (the SR-71's windshield: about
+  316).
 - **Helga at Mach 7** (38.6 km, 31.8 kPa, 1 degree angle of attack, held
-  15 minutes): inlet lips 1425 C, outer leading edges 1198 C (73% of
-  their limit, the least margin), nose 1187, strakes 935, underside and
-  control surfaces 450-550, spine 511. The aft belly runs a little hotter
+  15 minutes): the cockpit windows 778 C (97% of their limit, the least
+  margin: they meet the air at about 13 degrees), inlet lips 1425 C,
+  outer leading edges 1198 C (73% of their limit), nose 1187, strakes
+  935, underside and control surfaces 450-550, spine 511. The aft belly runs a little hotter
   than the forward belly because its boundary layer is fully turbulent
   while the forward one is still transitional. A flaperon turned 10
   degrees into the flow runs 140 C hotter. At 10 degrees angle of attack

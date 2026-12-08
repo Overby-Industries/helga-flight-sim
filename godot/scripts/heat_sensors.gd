@@ -27,7 +27,8 @@ extends Node
 ## active heat shield appears only as its material limit. A flight-test
 ## readout, not a structural analysis (docs/DESIGN.md).
 ##
-## Must be a child of the aircraft's RigidBody3D.
+## Must be a child of the aircraft's RigidBody3D, after Windscreens and
+## ControlSurfaces (the window sensors go where the windows were built).
 
 enum Kind { STAGNATION, LEADING_EDGE, PANEL }
 
@@ -44,7 +45,12 @@ const MATERIALS := {
 	"C/C": {"name": "coated carbon-carbon", "limit_c": 1650.0, "emissivity": 0.85, "capacity": 10800.0},
 	"Shield": {"name": "heat shield", "limit_c": 1260.0, "emissivity": 0.9, "capacity": 10000.0},
 	"Nickel": {"name": "nickel superalloy", "limit_c": 980.0, "emissivity": 0.85, "capacity": 7400.0},
+	# The outer pane, 15 mm thick. Fused silica softens far hotter; the
+	# limit is for the pane's seals and frame and for thermal stress.
+	"Glass": {"name": "fused-silica window", "limit_c": 800.0, "emissivity": 0.9, "capacity": 24400.0},
 }
+## The nose tip's station: panels on the forward fuselage run from here.
+const NOSE_Z := -18.29
 
 class Sensor:
 	var id: String
@@ -119,6 +125,13 @@ func _define() -> void:
 	_add(Kind.PANEL, "SPINE", Vector3(0.0, 2.6, -2.0), "Nickel", {"run": 16.3, "normal": Vector3.UP})
 	# The center tail sits in the boundary layer grown along the fuselage.
 	_add(Kind.PANEL, "TAIL", Vector3(0.0, -0.7, 19.3), "Nickel", {"run": 37.6, "surface": "CenterTail", "faces": 2})
+	# One in the middle of each cockpit window, facing the way the glass faces.
+	var windscreens: HelgaWindscreens = _body.get_node_or_null("Windscreens") if _body != null else null
+	if windscreens != null:
+		for window in windscreens.windows:
+			var middle: Vector3 = window["center"]
+			_add(Kind.PANEL, "WINDOW L" if window["side"] < 0 else "WINDOW R", middle, "Glass",
+					{"run": middle.z - NOSE_Z, "normal": window["normal"]})
 
 func _add(kind: Kind, id: String, at: Vector3, material: String, options: Dictionary) -> void:
 	var s := Sensor.new()
