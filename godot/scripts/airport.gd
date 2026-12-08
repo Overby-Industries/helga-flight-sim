@@ -204,6 +204,14 @@ static func at_holding_position(world: Vector3, connector_name: String) -> bool:
 	return along > along_to_x(c, HOLD_X) and along < along_to_x(c, ALPHA_X) - 2.0 \
 			and absf(lateral) < TAXIWAY_HALF_WIDTH + 6.0
 
+## The connector whose holding position a world position lies at, or "" if
+## none.
+static func holding_connector(world: Vector3) -> String:
+	for c in CONNECTORS:
+		if at_holding_position(world, c.name):
+			return c.name
+	return ""
+
 ## Whether a world position is on the runway.
 static func on_runway(world: Vector3) -> bool:
 	return absf(world.x) < RUNWAY_HALF_WIDTH + 4.0 and absf(world.z) < RUNWAY_HALF_LENGTH + 4.0

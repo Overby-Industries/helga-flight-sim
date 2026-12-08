@@ -10,11 +10,24 @@ extends Node
 ## The departure runs the way it does at a towered field. Parked at stand 1
 ## with the preflight checklist done, the pilot calls Ground (T), and Ground
 ## clears Helga to Runway 27 via Alpha and Alpha 1, to hold short. Holding
-## short at Alpha 1, the pilot calls Tower ready for departure (T), and
-## Tower clears the takeoff. Each clearance is read back with T. If the
-## pilot doesn't call, Ground issues the taxi clearance once the aircraft
-## starts to move, and Tower the takeoff clearance once it rolls onto the
-## runway or opens up to takeoff power, so the exchange can't get stuck.
+## short, the pilot reports it to Tower, ready for departure (T), and with
+## final clear (this sim has no other traffic, so it always is) Tower clears
+## the takeoff at once. Holding short at another connector works too: Tower
+## clears an intersection departure where enough of Runway 27 is left ahead
+## (MIN_DEPARTURE_RUNWAY_M), and otherwise sends Helga on to Alpha 1. Each
+## clearance is read back with T. If the pilot doesn't call, Ground issues
+## the taxi clearance once the aircraft starts to move, and Tower the takeoff
+## clearance once it rolls onto the runway or opens up to takeoff power, so
+## the exchange can't get stuck.
+##
+## A readback is made at once, or not at all: one still owed READBACK_LAPSE_S
+## after its clearance lapses as soon as a call falls due, and T makes the
+## call. Before 2026-12-08, holding short with Ground's taxi clearance never
+## read back (easy to skip when the aircraft simply starts to roll), T sent
+## that readback instead. "... hold short Runway 27, Helga" sounds like the
+## report, so the pilot waited, and Tower never answered. A fresh readback
+## still comes first, as when Approach's instruction arrives with Helga
+## already on final.
 ##
 ## Coming back, once Helga is lined up inbound on Runway 27's final within
 ## FINAL_RANGE_M of the threshold, the pilot reports final (T) and Tower
@@ -37,10 +50,19 @@ extends Node
 
 const MAX_LOG_LINES := 6
 const READBACK_KEY := KEY_T
-## The connector departures leave Alpha by, and how slow counts as holding
-## there.
+## The connector Ground sends departures to, and how slow counts as holding
+## short.
 const DEPARTURE_CONNECTOR := "A1"
 const HOLDING_SPEED_MS := 6.0
+## The least of Runway 27 Tower clears Helga to take off on from an
+## intersection. She lifts off about 730 m down the runway (the taxi test),
+## so this is about twice that. Runway 27 has 2,970 m left ahead of Alpha 1,
+## 2,200 m ahead of Alpha 2, 1,250 m ahead of Alpha 3, 600 m ahead of
+## Alpha 4 and next to none ahead of Alpha 5.
+const MIN_DEPARTURE_RUNWAY_M := 1500.0
+## How long a readback stays owed before a call that falls due takes its
+## place (see the top of this file).
+const READBACK_LAPSE_S := 20.0
 
 ## The pilot's calls on the ground, with the controller's answer and what
 ## the pilot reads back. "clears" says which clearance the answer gives.
@@ -94,6 +116,9 @@ var landing_cleared := false
 var _returning := false ## landed, and taxiing back in
 var _request: Dictionary = {} ## the call the pilot can make with T right now
 var _was_on_runway := false
+var _sent_on_from := "" ## the connector Tower sent Helga on from: too little runway left there
+var _clock := 0.0 ## seconds of flight
+var _readback_asked_at := 0.0 ## _clock when the pending readback was asked for
 
 # HelgaFlightComputer state (int) -> {station, line, readback}. "readback"
 # is "" where a plain instruction doesn't call for one (flavor-only lines).
@@ -160,7 +185,8 @@ func _ready() -> void:
 	if flight_computer != null:
 		flight_computer.state_changed.connect(_on_state_changed)
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_clock += delta
 	_request = {}
 	if flight_computer == null or aircraft == null or _returning:
 		return
@@ -173,17 +199,43 @@ func _physics_process(_delta: float) -> void:
 		if state == HelgaFlightComputer.PREFLIGHT and (checklist == null or checklist.is_complete()):
 			_request = TAXI_CALL
 	elif not takeoff_cleared and state == HelgaFlightComputer.TAXI:
+		var holding := HelgaAirport.holding_connector(world)
 		if on_runway and not _was_on_runway:
 			_issue(DEPARTURE_CALL) # rolled onto the runway without calling
-		elif HelgaAirport.at_holding_position(world, DEPARTURE_CONNECTOR) \
-				and aircraft.linear_velocity.length() < HOLDING_SPEED_MS:
-			_request = DEPARTURE_CALL
+		elif holding != "" and holding != _sent_on_from and aircraft.linear_velocity.length() < HOLDING_SPEED_MS:
+			_request = _departure_call(holding)
 	if not landing_cleared and _on_final(state, world):
 		if world.z - HelgaAirport.RUNWAY_HALF_LENGTH < SHORT_FINAL_M:
 			_issue(FINAL_CALL) # this close in without a call: Tower clears Helga anyway
 		else:
 			_request = FINAL_CALL
 	_was_on_runway = on_runway
+	# A call that is due takes the place of a readback that has lapsed (see
+	# the top of this file).
+	if not _request.is_empty() and pending_readback != "" and _clock - _readback_asked_at > READBACK_LAPSE_S:
+		pending_readback = ""
+		pending_station = ""
+
+## Reporting holding short at `connector`, ready for departure, with Tower's
+## answer. Final is always clear (no other traffic), so where enough of
+## Runway 27 is left ahead, Tower clears the takeoff from there; elsewhere it
+## sends Helga on to Alpha 1.
+func _departure_call(connector: String) -> Dictionary:
+	if connector == DEPARTURE_CONNECTOR:
+		return DEPARTURE_CALL
+	var at := "Alpha %s" % connector.substr(1)
+	var request := DEPARTURE_CALL.duplicate()
+	request["call"] = "Tower, Helga, holding short Runway 27 at %s, ready for departure." % at
+	var runway_ahead: float = HelgaAirport.connector(connector).z + HelgaAirport.RUNWAY_HALF_LENGTH
+	if runway_ahead >= MIN_DEPARTURE_RUNWAY_M:
+		request["line"] = "Helga, Tower, wind calm, Runway 27 at %s, cleared for takeoff." % at
+		request["readback"] = "Cleared for takeoff, Runway 27 at %s, Helga." % at
+	else:
+		request["line"] = "Helga, Tower, not enough runway left from %s, taxi via Alpha to Alpha 1, hold short Runway 27." % at
+		request["readback"] = "Taxi via Alpha to Alpha 1, hold short Runway 27, Helga."
+		request["clears"] = ""
+		request["sends_on_from"] = connector
+	return request
 
 ## Airborne, lined up inbound on Runway 27's final approach, and close
 ## enough to report final.
@@ -250,6 +302,7 @@ func _issue(answer: Dictionary) -> void:
 			takeoff_cleared = true
 		"landing":
 			landing_cleared = true
+	_sent_on_from = answer.get("sends_on_from", _sent_on_from)
 	_say(answer)
 
 func _say(entry: Dictionary) -> void:
@@ -258,6 +311,7 @@ func _say(entry: Dictionary) -> void:
 	var readback: String = entry.get("readback", "")
 	pending_readback = readback
 	pending_station = entry["station"] if readback != "" else ""
+	_readback_asked_at = _clock
 
 func _append_log(line: String) -> void:
 	log_lines.append(line)
