@@ -117,6 +117,14 @@ and the aerobraking sequence all key off of -- e.g. a tower clearance
 only "counts" once the FSM is in `TAXI` with preflight complete; the
 aerobraking minigame only arms once the FSM enters `REENTRY`.
 
+Not everything that happens in a phase is a state of its own. Station
+keeping and the reaction jets' attitude hold are modes *within* `ORBIT`
+(see "Orbit, thin air, station keeping and reaction control"): they
+switch on and off without changing the phase of flight, and the ORBIT ->
+REENTRY transition needs a periapsis below the 120 km entry interface as
+well as a descent, now that an eccentric orbit descends for half of
+every revolution.
+
 ## ATC & comms
 
 The player is a private pilot in real life -- comms should read as
@@ -494,6 +502,316 @@ simplified guessing game:
   the smooth noise between them, which on some hillsides made the
   below-ground safety reset catch a resting aircraft again and again.
 
+## Orbit, thin air, station keeping and reaction control
+
+Since 2026-12-08 Helga flies real orbits. A 300 km circular orbit holds its
+altitude and keeps its Kepler period, an eccentric one follows the ABEP Ion
+Propulsion Simulator's own propagator, drag brings an orbit down at the rate
+that library's lifetime model gives, the ABEP units hold it up again, and
+X-15-style reaction jets turn the aircraft where the air is too thin for
+its control surfaces. Before this, Helga at orbital speed simply fell: put
+at 300 km at 7,730 m/s it was down to 235 km two minutes later, sinking at
+1,080 m/s, because gravity pulled straight down on a flat world and speed
+along the ground relieved none of it.
+
+The ABEP library (Overby Industries' own; Apache-2.0, header-only C++17) is
+vendored unchanged under `thirdparty/abep/`: release 0.2.0, commit 9f207ed
+(`thirdparty/abep/README.md`). Helga uses its constants and orbit elements,
+its propagator (as the reference in tests), its 1976 standard atmosphere,
+its ABEP thrust model, its power model and its flight-mode machine.
+
+### Gravity over a round Earth (`src/gravity.h`)
+
+The world stays flat, with y the altitude, and is read as the local-level
+frame of a round Earth carried along under the aircraft. In that frame a
+curved Earth adds two accelerations to gravity's mu / r^2 (r = R + h):
+
+- up, v_h^2 / r, where v_h is the speed along the ground. This is what keeps
+  an orbit up: at v_h = sqrt(mu / r) it equals gravity, and level flight is a
+  circular orbit (`get_orbital_velocity_ms()`, which the ASCENT->ORBIT guard
+  uses, is that speed).
+- along the horizontal velocity, -v_h v_r / r, where v_r is the vertical
+  speed: climbing trades speed for height as on a real orbit (angular
+  momentum is conserved).
+
+With gravity these are the two-body equations in polar form, so periods,
+apoapses and periapses are a point-mass Earth's. mu is WGS 84's
+3.986004418e14 m^3/s^2, the ABEP library's constant, and R the mean radius,
+6,371 km, the sphere the sky shader draws. Surface gravity follows at
+9.8203 m/s^2 (it was a round 9.81, 0.1% less). The new terms matter below
+orbit too: at Mach 7 at 38.6 km, v_h^2 / r takes 8% off the weight, at
+Mach 12 a fifth.
+
+Left out for now: the Earth doesn't rotate (no Coriolis, no 465 m/s of free
+speed at the equator, and the air stands still); no J2, Moon or Sun; x/z is
+distance flown at altitude, so the ground under a high, fast aircraft
+passes 4.5% too fast at 300 km; and attitude stays referenced to the
+horizon, so an aircraft with no rate holds its pitch to the horizon round an
+orbit (an orbiter's LVLH hold), where one holding still in inertial space
+would see the horizon turn at v_h / r, 0.066 deg/s.
+
+### 64-bit orbits in a 32-bit physics engine
+
+Godot's physics (Jolt, in a single-precision build) keeps positions and
+velocities in 32-bit floats. At 7.7 km/s a velocity changes in steps of
+0.5 mm/s and at 300 km the altitude in steps of 3 cm, so a tick's worth of
+orbital drag (about 1e-9 m/s) is rounded away entirely and a vertical speed
+under 0.9 m/s never moves the aircraft at all. Flown by Jolt alone (32-bit,
+first-order steps), a 300 x 511 km orbit drifted 5.7 km in altitude, 7.5 m/s
+in speed and 23.6 km along the track from the true one within a revolution.
+
+So above 30 km (`precise_above_m`) HelgaGravity carries the centre of mass's
+altitude and velocity in 64 bits and integrates them itself, by RK4 over
+each tick, from gravity, the two curved-world terms and the forces that
+HelgaAerodynamics, HelgaPropulsion and HelgaReactionControl report applying,
+then hands the result back to the body every tick; the body differs from it
+by at most Jolt's last rounding. Rotation, and every force's moment, stay
+Jolt's. Anything else that moves the aircraft (a script setting its
+velocity, a teleport, a collision) shows up as a step those forces don't
+explain, and the 64-bit state starts again from the body's: it is never a
+second truth, only the body's own state carried more precisely. A new force
+on the aircraft must report itself the same way, or above 30 km anything
+under about 5 kN of it is lost to rounding. Scripts that start a flight in
+orbit use `HelgaGravity.place()`, which sets the 64-bit state exactly: a
+32-bit velocity is up to 0.25 mm/s off at 7.7 km/s, enough to make a
+"circular" orbit 0.8 m eccentric.
+
+### Thin air (`src/air_density.h`, `src/aerodynamics.h`)
+
+The flight model's air was an exponential atmosphere, 1.225 kg/m^3 at sea
+level with an 8,500 m scale height: fair low down, but 7x the 1976 standard
+at 86 km, 17x at 100 km, and at 300 km 6e-16 kg/m^3 where the standard has
+1.9e-11, 33,000 times as much, so an orbit would never have decayed. It is
+unchanged below 86 km. Above 100 km the density is the U.S. Standard
+Atmosphere 1976 as the ABEP library tabulates it (100 to 1000 km, log-linear
+between the printed rows, an exponential tail above); between 86 and 100 km
+the two blend in log(density), the standard side being the table's first
+interval carried down (within 4% of the printed 86 km value). It is one
+profile, for moderate solar activity: real density at 300 km swings about
+8x between solar minimum and maximum, and the library's four solar-activity
+profiles are there to bracket it later. Below 86 km the old model is still
+2.6x the standard at 38 km, where Helga cruises at Mach 7; replacing it is a
+separate decision, because it would change every high-altitude handling and
+heating result.
+
+Thin air isn't continuum air either. In low orbit a molecule crosses the
+aircraft without meeting another and gives up its momentum when it hits; the
+usual estimate is a drag coefficient of 2.2 on the area presented to the
+flow (Romano et al. 2018, as the ABEP library uses it), with next to no
+lift. The surfaces' continuum aerodynamics give a nose-first Helga a drag
+area of about 5 m^2 in orbit; free-molecular flow gives 2.2 x 51.8 =
+114 m^2, 22 times as much. So HelgaAerodynamics fades the surfaces' lift and
+drag out, and a free-molecular drag in, with the Knudsen number (mean free
+path over 10 m) across the usual sine-squared bridge: it starts at 92 km,
+is half-way at 111 km and complete at 169 km, and below 92 km nothing
+changed. The free-molecular drag acts at the centre of mass along the flow,
+on the projected area of a box with Helga's measured silhouettes: 51.8 m^2
+from ahead, 456.8 m^2 from above and 132.3 m^2 from the side (every visible
+mesh rasterized, gear up). Each degree of angle of attack adds 8 m^2 of
+planform: 15% more drag.
+
+Flown at 300 km with drag on, the orbit loses 13.878 m of semi-major axis in
+a revolution, against 13.878 m from the circular decay equation with the
+drag the model reports; a lifetime of 184.4 days down to 120 km by that
+equation. The ABEP library's own lifetime code, given Helga's numbers (44 t,
+51.8 m^2, C_D 2.2; equatorial, J2 off, air not turning, as here) loses
+13.91 m in its first orbit and comes down in 184.1 days (it measures
+altitude from the equatorial radius, 7 km further out); from 250 km in
+48 days, from 200 km in 8.4.
+
+One more thing the orbit turned up: the "solar wind capture" in
+HelgaPropulsion pushed 500 N wherever the air was thin, a steady
+0.011 m/s^2 that in orbit is 60 m/s per revolution, raising a 300 km orbit by
+about 100 km each time round. The solar wind doesn't reach inside the
+magnetosphere, whose boundary stands about 10 Earth radii out on the sunward
+side, so it is now zero below `magnetopause_altitude_m` (57,000 km).
+
+### ABEP in thin air (`src/propulsion.h`)
+
+Below 86 km the ABEP share is still the fictional atmospheric figure (30% of
+the 30,000 lbf per unit, in proportion to the air's density). From 86 to
+100 km it blends into what an air-breathing electric thruster is in orbit,
+`abep::IntakeThruster`: electrical power times a thrust density, or the air
+the inlets collect times the exhaust velocity, whichever is less,
+
+    F = min( tau * P , eta_c * rho * v * A_in * c_e )
+
+with the four inlet lips (radius 0.90 m, 10.18 m^2 in all) as A_in and v the
+speed into them along the nose. P comes from the aircraft's electrical bus:
+the throttle times `abep_electric_power_max_w`, or what station keeping asks
+for, and never more than the bus can give.
+
+| Knob (HelgaPropulsion) | Default | Source |
+|---|---|---|
+| `abep_thrust_density_mn_per_kw` (tau) | 13.7 mN/kW | JAXA's air-breathing ion engine concept, as Romano et al. (2018) report it |
+| `abep_capture_efficiency` (eta_c) | 0.46 | the same concept; studies range 0.35 to 0.90, all design assumptions, not measurements |
+| `abep_exhaust_velocity_ms` (c_e) | 120 km/s | an open input: see below |
+| `abep_intake_area_m2` (A_in) | 10.18 m^2 | the inlet lips (`engine_nacelles.gd`) |
+| `abep_electric_power_max_w` | 30 kW | Helga's own sizing |
+
+Whether the inlets can ever beat drag doesn't depend on altitude, since both
+go with density: it needs eta_c * c_e above C_D v A_front / (2 A_in). Helga's
+inlets are a fifth of its frontal area (the ABEP library's example intake is
+twice its satellite's), so nose-first in low orbit that is 43 km/s: an
+exhaust velocity of 94 km/s at JAXA's 46% capture. The default 120 km/s gives
+the intake 28% more than the drag; at 13.7 mN/kW it implies a thruster
+efficiency of 82%, more than flown gridded ion engines manage (about
+60-70%), and unproven for an air-breathing one. With the library's own
+example, 20 km/s, Helga's inlets collect a fifth of what the drag takes and
+station keeping can only slow the decay. The engineering options, for
+margin without the optimism: a dedicated ABEP intake (one as big as the
+frontal area brings the need down to 8.5 km/s), a better capture (0.9 is one
+study's assumption), or less frontal area.
+
+### Station keeping (`src/station_keeping.h`)
+
+An ORBIT-phase mode rather than a flight-computer state: it runs inside
+ORBIT, switched with **K** (on by default), only with the throttle at idle.
+Opening the throttle hands the engines to the pilot (MANUAL); closing it
+holds the orbit wherever it then is. The mode machine is the ABEP library's
+(`abep/flight.hpp`): SAFE, CHARGE, COAST, THRUST and FAULT, from the
+battery's state of charge, sunlight, the air's density, the thruster's
+temperature and a fault flag. Power is its `power.hpp`: a solar array and an
+ideal battery, minus the bus load, which drops in SAFE and FAULT; a brownout
+is a fault. In THRUST the ABEP is asked for the thrust that holds the
+orbit's semi-major axis (its mean radius) where it was when station keeping
+took over,
+
+    F = D + m mu (a_target - a) / (2 a^2 v T)
+
+which cancels the drag D and takes out any error with time constant T. It
+holds the mean radius, not the altitude, because thrust only changes the
+orbit's energy; an eccentric orbit's altitude still swings. The reaction
+jets meanwhile hold the nose prograde, which the ABEP's intake needs.
+
+| Knob (HelgaStationKeeping) | Default | What it is |
+|---|---|---|
+| `hold_time_constant_s` (T) | 1800 s | how fast an error in the orbit is taken out |
+| `solar_array_area_m2`, `solar_array_efficiency` | 60 m^2, 0.295 | 24.1 kW in sunlight (29.5%: Romano et al.'s beginning-of-life figure) |
+| `bus_load_w`, `safe_load_w` | 5 kW, 1.5 kW | housekeeping, and what's left in SAFE and FAULT |
+| `battery_capacity_wh`, `battery_initial_fraction` | 50 kWh, 1.0 | |
+| `soc_safe_enter`, `soc_safe_exit` | 0.10, 0.30 | operating policy: the library's defaults |
+| `soc_thrust_stop`, `soc_thrust_start` | 0.20, 0.50 | operating policy: the library's defaults |
+| `thrust_in_eclipse`, `fault_hold_s` | false, 600 s | operating policy: the library's defaults |
+| `manual_throttle` | 0.02 | throttle above which the pilot has the engines |
+
+Flown at 300 km for a revolution with drag on, it held the semi-major axis
+to 0.1 mm, in THRUST throughout: 65.233 mN of ABEP against 65.233 mN of
+drag, at 4.76 kW (the ABEP library's own hold-power figure for the same
+numbers: 4.757 kW, against an intake limit of 83.2 mN). Lower down it takes
+15.2 kW at 250 km and 64 kW at 200 km, past the 30 kW the units take and the
+24 kW the array gives. With a 20 m^2 array and a 2 kWh battery the mode
+machine cycles: THRUST until the battery reaches 20% (55 min), CHARGE back
+to 50% (12 min), THRUST again. Each CHARGE costs the orbit 1.8 m, and the
+THRUST after it, held to the intake's 28% margin over the drag, wins back
+only about 0.5 m: on that power budget the orbit slowly comes down (3.0 m
+below the hold after one revolution).
+
+### Reaction control (`src/reaction_control.h`)
+
+Above about 100 km the control surfaces have nothing to push on, so without
+jets Helga couldn't turn in orbit at all: not retrograde for a deorbit burn,
+not nose-up for entry. Its reaction control system is laid out like the
+X-15's ballistic control system: hydrogen-peroxide jets in the nose firing
+up, down, left and right for pitch and yaw (3.8 kN each way), and up and
+down at each wingtip for roll, fired as couples (400 N each). With
+90% hydrogen peroxide over silver, 140 s of specific impulse, 600 kg in the
+tank.
+
+As on the X-15-3 with its MH-96, the pilot's own stick drives the jets,
+blended in automatically: they're armed in ASCENT, ORBIT and the reentry
+states while the dynamic pressure is below 1,000 Pa (about where the
+Shuttle's pitch jets handed over to its elevons), so takeoff, cruise and
+landing are exactly as before. Armed, the stick commands rate (5 deg/s in
+pitch and yaw, 10 in roll at full deflection); let go, the jets null the
+rates and hold the attitude, within half a degree; with station keeping
+engaged the hold is prograde, wings level. In those phases the engine's
+default angular damping also fades out with the dynamic pressure, so in
+vacuum a rotation keeps going until the jets stop it. **J** is the master
+switch.
+
+Flown in orbit: 1.02 deg/s^2 of pitch from the nose jets and exactly the
+commanded 5 deg/s; let go, rates nulled in 4.7 s and the attitude then held
+to 0.02 deg; a yaw round to retrograde in 37 s on the stick; station keeping
+swinging the nose back to prograde in 89 s; a 2 deg/s spin with the jets
+off unchanged after 20 s. All of that took 139 kg of peroxide. Like the
+X-15's, the nose jets aren't couples: each pushes the whole aircraft a
+little as it turns it, and those manoeuvres moved the orbit's semi-major
+axis by 705 m (0.4 m/s). Aft jets fired against the nose ones (as the
+Shuttle's aft modules did) would make pitch and yaw pure torques too.
+
+### The 6DOF attitude indicator (`godot/scripts/attitude_ball.gd`)
+
+Beside the attitude indicator, an all-attitude ball like the Shuttle's ADI
+or Apollo's FDAI: a whole sphere, so it reads true inverted, straight up or
+down, or pointing back along the orbit. The ball is the local-vertical /
+local-horizontal frame: equator on the horizon, poles straight up and down,
+the 0 meridian prograde, yaw round the equator in tens of degrees (18 is
+retrograde). Rotation: the ball itself, with roll, pitch and yaw rate
+needles on its top, right and bottom edges, and the reaction jets' hold
+errors inside the rim while they hold. Translation: the velocity marker
+(prograde, or crossed for retrograde when the nose is turned away), the
+orbit normal and anti-normal, and the velocity along the nose, right wing
+and up (U, V, W) beneath it.
+
+### The HUD in orbit
+
+In ASCENT and ORBIT an orbit panel shows apoapsis and periapsis (amber once
+the periapsis is below 120 km), period and eccentricity, station keeping's
+mode and the altitude it holds, drag against the ABEP's thrust and power
+(and which of the two limits it), and the battery with its net power. While
+armed, an RCS line shows the jets' mode, the peroxide left and which jets
+are firing.
+
+### The flight computer and real orbits
+
+ORBIT used to give way to REENTRY whenever the aircraft sank faster than
+5 m/s. A real eccentric orbit sinks for half of every revolution (a 300 x
+511 km one at up to 120 m/s), so the descent now also needs the periapsis,
+or the aircraft, below the 120 km entry interface, the top of the reentry
+profile. Flown: the 300 x 511 km orbit stayed in ORBIT all the way round,
+and a 131 m/s retro burn putting the periapsis at 60 km gave REENTRY 30 s
+later.
+
+### Tests
+
+`orbit_check.gd` (in the flight-test scripts) flies one case per headless
+run: `phase=circular`, `ellipse`, `ellipse32` (Jolt alone, for comparison),
+`decay`, `hold`, `power`, `fsm` and `rcs`.
+
+| Phase | Flown | Result |
+|---|---|---|
+| `circular` | 300 km, drag off, one revolution | altitude held to under a micrometre (the body within 0.3 mm of it); period 5,422.473 s, Kepler's 2 pi sqrt(r^3/mu) to the millisecond |
+| `ellipse` | 300 x 511 km against `abep::propagate` (RK4, 1 s steps) | all the way round: altitude within 0.1 mm, speed within 0.1 mm/s, position along the track within a millimetre |
+| `ellipse32` | the same by Jolt alone | 5.7 km off in altitude, 7.5 m/s in speed, 23.6 km along the track |
+| `decay` | 300 km, drag on | 13.878 m of semi-major axis per revolution; 184.4 days to 120 km (the ABEP library: 13.91 m, 184.1 days) |
+| `hold` | station keeping, drag on | semi-major axis held to 0.1 mm; 65.233 mN of ABEP against 65.233 mN of drag, at 4.76 kW |
+| `power` | a 20 m^2 array and a 2 kWh battery | THRUST 67 min and CHARGE 23 min in the revolution; 3.0 m below the hold at the end |
+| `fsm` | 300 x 511 km in ORBIT, then a 131 m/s retro burn | stays in ORBIT sinking at up to 120 m/s; REENTRY 30 s after the burn |
+| `rcs` | the jets in orbit | 1.02 deg/s^2 in pitch, 5 deg/s held, attitude held to 0.02 deg, round to retrograde in 37 s, back to prograde in 89 s, 139 kg; the ball reads P +40.1 and Y 184 |
+
+The existing flight suite (18 tests, 167 checks) passes before and after.
+Its biggest changes: the Mach 7 climb runs 300 m higher at 0.1 deg less
+angle of attack (the curved-world relief), and a landing-flaps touchdown at
+next to no sink came down at 1.2 m/s where it was -0.5, still without a
+bounce.
+
+### Next
+
+- Day and night. The sun stays where it is relative to the aircraft, so the
+  array is always lit. With eclipses (the sun has to move, or the planet turn
+  under it) `thrust_in_eclipse`, the battery's size and the mode machine's
+  CHARGE and COAST start to matter, as the ABEP library's `eclipse.hpp`
+  already models them.
+- The TWCS throttle's thumb mini-stick as an X-15-style left-hand reaction
+  control stick. Its axes need a guided check on the hardware first.
+- RCS jet puffs and sound, a thruster temperature model for the ABEP, and
+  the trade between X-15-style nose jets and Shuttle-style couples.
+- The Earth's rotation, J2, and the ground under a high aircraft passing at
+  v_h R / r.
+- The standard atmosphere below 86 km, and temperatures (for Mach number and
+  heating) above 47 km, where HelgaStandardAtmosphere holds 270.65 K.
+
 ## Data collection (flight-test framing)
 
 Instead of a mining/resource economy, each sortie logs real
@@ -617,7 +935,9 @@ changes.
 - **Attitude indicator** (`godot/scripts/attitude_indicator.gd`): at the
   bottom center of the HUD, with an artificial horizon, a pitch ladder
   every 5 degrees, a bank scale to 60 degrees, and pitch and bank in
-  numbers. The re-entry panel sits to its right.
+  numbers. The six-degree-of-freedom attitude ball sits to its right (see
+  "The 6DOF attitude indicator"), and the re-entry and orbit panels beyond
+  that.
 - **Compass and HSI** (`compass_tape.gd`, `hsi.gd`, `navigation.gd`):
   the runway heading, -Z, reads 270, so it matches ATC's Runway 27 (+X is
   north). A heading strip sits above the attitude indicator, with a

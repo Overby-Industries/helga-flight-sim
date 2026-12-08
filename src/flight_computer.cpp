@@ -59,6 +59,12 @@ bool HelgaFlightComputer::is_grounded(double altitude_m, double vertical_speed_m
 //                                 vertical ascent that stalls out at apogee (vspeed=0,
 //                                 no horizontal speed at all) would false-positive
 //   ORBIT                      vertical_speed < deorbit_vspeed_ms                      REENTRY
+//                                 AND the periapsis or the aircraft below
+//                                 entry_interface_altitude_m -- an eccentric orbit
+//                                 sinks for half of every revolution (a 300 x 500 km
+//                                 one at up to 100 m/s) without coming down; only a
+//                                 periapsis lowered into the air makes a descent a
+//                                 reentry
 //   REENTRY                    altitude < approach_altitude_m                          APPROACH
 //   APPROACH / LANDING         airborne AND throttle > ascent_commit_throttle          STATE_GO_AROUND
 //   STATE_GO_AROUND            altitude > airborne_climb_altitude_m AND climbing       CLIMB
@@ -70,7 +76,7 @@ bool HelgaFlightComputer::is_grounded(double altitude_m, double vertical_speed_m
 // STATE_HOLDING_PATTERN and STATE_DIVERT (ATC/comms system),
 // STATE_SHALLOW_REENTRY_CONTINGENCY (reentry corridor system), FAULT
 // (any system detecting a genuine failure).
-void HelgaFlightComputer::evaluate_auto_transition(double altitude_m, double airspeed_ms, double vertical_speed_ms, double throttle, double horizontal_speed_ms, double orbital_velocity_ms) {
+void HelgaFlightComputer::evaluate_auto_transition(double altitude_m, double airspeed_ms, double vertical_speed_ms, double throttle, double horizontal_speed_ms, double orbital_velocity_ms, double periapsis_altitude_m) {
     bool grounded = is_grounded(altitude_m, vertical_speed_ms);
     bool climbing_away = altitude_m > airborne_climb_altitude_m && vertical_speed_ms > 0.0;
 
@@ -113,11 +119,13 @@ void HelgaFlightComputer::evaluate_auto_transition(double altitude_m, double air
                 transition_to(ORBIT);
             }
             break;
-        case ORBIT:
-            if (vertical_speed_ms < deorbit_vspeed_ms) {
+        case ORBIT: {
+            bool coming_down = periapsis_altitude_m < entry_interface_altitude_m || altitude_m < entry_interface_altitude_m;
+            if (vertical_speed_ms < deorbit_vspeed_ms && coming_down) {
                 transition_to(REENTRY);
             }
             break;
+        }
         case REENTRY:
             if (altitude_m < approach_altitude_m) {
                 transition_to(APPROACH);
@@ -239,7 +247,7 @@ void HelgaFlightComputer::on_state_exit(int state) {
 
 void HelgaFlightComputer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("transition_to", "next_state"), &HelgaFlightComputer::transition_to);
-    ClassDB::bind_method(D_METHOD("evaluate_auto_transition", "altitude_m", "airspeed_ms", "vertical_speed_ms", "throttle", "horizontal_speed_ms", "orbital_velocity_ms"), &HelgaFlightComputer::evaluate_auto_transition);
+    ClassDB::bind_method(D_METHOD("evaluate_auto_transition", "altitude_m", "airspeed_ms", "vertical_speed_ms", "throttle", "horizontal_speed_ms", "orbital_velocity_ms", "periapsis_altitude_m"), &HelgaFlightComputer::evaluate_auto_transition, DEFVAL(-1.0));
     ClassDB::bind_method(D_METHOD("get_current_state"), &HelgaFlightComputer::get_current_state);
     ClassDB::bind_method(D_METHOD("is_known_state", "state"), &HelgaFlightComputer::is_known_state);
     ClassDB::bind_method(D_METHOD("state_name", "state"), &HelgaFlightComputer::state_name);
@@ -268,6 +276,8 @@ void HelgaFlightComputer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_orbit_altitude_m", "value"), &HelgaFlightComputer::set_orbit_altitude_m);
     ClassDB::bind_method(D_METHOD("get_deorbit_vspeed_ms"), &HelgaFlightComputer::get_deorbit_vspeed_ms);
     ClassDB::bind_method(D_METHOD("set_deorbit_vspeed_ms", "value"), &HelgaFlightComputer::set_deorbit_vspeed_ms);
+    ClassDB::bind_method(D_METHOD("get_entry_interface_altitude_m"), &HelgaFlightComputer::get_entry_interface_altitude_m);
+    ClassDB::bind_method(D_METHOD("set_entry_interface_altitude_m", "value"), &HelgaFlightComputer::set_entry_interface_altitude_m);
     ClassDB::bind_method(D_METHOD("get_approach_altitude_m"), &HelgaFlightComputer::get_approach_altitude_m);
     ClassDB::bind_method(D_METHOD("set_approach_altitude_m", "value"), &HelgaFlightComputer::set_approach_altitude_m);
     ClassDB::bind_method(D_METHOD("get_flare_altitude_m"), &HelgaFlightComputer::get_flare_altitude_m);
@@ -293,6 +303,7 @@ void HelgaFlightComputer::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "ascent_commit_throttle", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_ascent_commit_throttle", "get_ascent_commit_throttle");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "orbit_altitude_m"), "set_orbit_altitude_m", "get_orbit_altitude_m");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "deorbit_vspeed_ms"), "set_deorbit_vspeed_ms", "get_deorbit_vspeed_ms");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "entry_interface_altitude_m"), "set_entry_interface_altitude_m", "get_entry_interface_altitude_m");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "approach_altitude_m"), "set_approach_altitude_m", "get_approach_altitude_m");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "flare_altitude_m"), "set_flare_altitude_m", "get_flare_altitude_m");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rollout_airspeed_ms"), "set_rollout_airspeed_ms", "get_rollout_airspeed_ms");

@@ -30,12 +30,38 @@
 // substep_density_speed, each tick is split into sub-steps that predict
 // the motion, and the average force and torque are applied. Below it
 // there is one step, exactly as before.
+//
+// Thin air. The density comes from helga::air::density (air_density.h):
+// this node's own exponential atmosphere below 86 km, the 1976 standard
+// above 100 km. The surfaces' lift and drag are continuum aerodynamics,
+// which stops being true once the air is so thin that a molecule crosses
+// the aircraft without meeting another: the free-molecular flow of low
+// orbit. There each molecule that hits gives up its momentum, and the
+// usual estimate is a drag coefficient of about 2.2 on the area the
+// aircraft presents to the flow (Romano et al. 2018, as the ABEP library
+// uses it), with next to no lift. Continuum drag (the surfaces' parasite
+// drag, 0.02 on 240 m^2 of wing and tail) would give a nose-first Helga a
+// drag area of about 5 m^2 in orbit; free-molecular flow gives 2.2 times its
+// 51.8 m^2 frontal area, 114 m^2, 22 times as much. So the surfaces' forces
+// fade out, and a
+// free-molecular drag fades in, with the Knudsen number (mean free path over
+// rarefied_reference_length_m) across the usual bridge from Kn = 0.001 to
+// 10: with the default 10 m it starts at 92 km, is half-way at 111 km and
+// complete at 169 km. The free-molecular drag
+// acts at the centre of mass, along the flow, on the projected area of a box
+// with the airframe's frontal, planform and side areas (measured from the
+// model's silhouettes). Below 92 km nothing here changes.
+//
+// The force this node applied each physics frame is kept, with the frame
+// number, for HelgaGravity's 64-bit orbit integration, which needs every
+// force on the aircraft (gravity.h).
 
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/rigid_body3d.hpp>
 #include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+#include <cstdint>
 #include <vector>
 
 namespace godot {
@@ -58,6 +84,15 @@ private:
     double air_density_sea_level = 1.225;   // kg/m^3
     double atmosphere_scale_height = 8500.0; // meters
 
+    // Free-molecular flow (see the class comment). Areas in m^2: the
+    // airframe's silhouette seen from ahead, from above and from the side.
+    double free_molecular_drag_coefficient = 2.2;
+    // Measured 2026-12-08 by rasterizing every visible mesh, gear up.
+    double frontal_area_m2 = 51.8;
+    double planform_area_m2 = 456.8;
+    double side_area_m2 = 132.3;
+    double rarefied_reference_length_m = 10.0;
+
     // Whole-aircraft readings, refreshed once per physics frame for
     // HUD/debug/FSM guard-condition use -- distinct from each surface's
     // own local angle of attack.
@@ -65,9 +100,19 @@ private:
     double angle_of_attack_deg = 0.0;
     double sideslip_deg = 0.0;
     double air_density = 1.225;
+    double free_molecular_fraction = 0.0; // 0 continuum .. 1 free-molecular
+    double drag_force_n = 0.0;            // the aero force's component against the velocity
+
+    double continuum_scale = 1.0;         // 1 - free_molecular_fraction, applied to the surfaces
+    Vector3 applied_force;      // world axes, the whole aero force of the last frame
+    uint64_t applied_frame = 0; // the physics frame it was applied in
 
     static double clamp_input(double p_value) { return p_value < -1.0 ? -1.0 : (p_value > 1.0 ? 1.0 : p_value); }
     static double clamp_unit(double p_value) { return p_value < 0.0 ? 0.0 : (p_value > 1.0 ? 1.0 : p_value); }
+
+    // Area the airframe presents to a flow coming from `flow_dir_body` (a
+    // unit vector in body axes), m^2: the box model of the class comment.
+    double projected_area(const Vector3 &flow_dir_body) const;
 
     // One sub-step per this much density x airspeed (kg/m^2/s).
     static constexpr double substep_density_speed = 250.0;
@@ -77,7 +122,8 @@ private:
     // origin and the body's motion.
     Vector3 surface_force(HelgaAeroSurface *surface, const Basis &surface_basis, const Vector3 &offset,
                           const Vector3 &velocity, const Vector3 &angular_velocity) const;
-    void apply_substepped(double p_delta, int substeps);
+    // Returns the total force applied.
+    Vector3 apply_substepped(double p_delta, int substeps);
 
 protected:
     static void _bind_methods();
@@ -105,14 +151,32 @@ public:
     double get_atmosphere_scale_height() const { return atmosphere_scale_height; }
     void set_atmosphere_scale_height(double p_value) { atmosphere_scale_height = p_value; }
 
+    double get_free_molecular_drag_coefficient() const { return free_molecular_drag_coefficient; }
+    void set_free_molecular_drag_coefficient(double v) { free_molecular_drag_coefficient = v; }
+    double get_frontal_area_m2() const { return frontal_area_m2; }
+    void set_frontal_area_m2(double v) { frontal_area_m2 = v; }
+    double get_planform_area_m2() const { return planform_area_m2; }
+    void set_planform_area_m2(double v) { planform_area_m2 = v; }
+    double get_side_area_m2() const { return side_area_m2; }
+    void set_side_area_m2(double v) { side_area_m2 = v; }
+    double get_rarefied_reference_length_m() const { return rarefied_reference_length_m; }
+    void set_rarefied_reference_length_m(double v) { rarefied_reference_length_m = v; }
+
     double get_airspeed() const { return airspeed; }
     double get_angle_of_attack_deg() const { return angle_of_attack_deg; }
     double get_sideslip_deg() const { return sideslip_deg; }
-    // Same exponential atmosphere model the lift/drag pass above already
-    // uses -- exposed so other systems (e.g. HelgaReentrySystem's dynamic
-    // pressure / heat flux) read the one atmosphere model instead of
-    // each keeping their own copy of the falloff formula.
+    // The density the lift/drag pass above uses (air_density.h) -- exposed
+    // so other systems (e.g. HelgaReentrySystem's dynamic pressure / heat
+    // flux) read the one atmosphere model instead of each keeping their own
+    // copy of it.
     double get_air_density() const { return air_density; }
+    // The same model at any altitude, with this node's low-altitude settings.
+    double get_density_at(double altitude_m) const;
+    double get_free_molecular_fraction() const { return free_molecular_fraction; }
+    // Drag, N: the whole aero force's component against the velocity.
+    double get_drag_force_n() const { return drag_force_n; }
+    // The force applied in physics frame `frame`, world axes; zero if none.
+    Vector3 get_applied_force(uint64_t frame) const { return frame == applied_frame ? applied_force : Vector3(); }
 };
 
 }
