@@ -49,6 +49,10 @@ shader = ExtResource("26")
 transform = Transform3D(0.8, -0.3, 0.52, 0, 0.86, 0.5, -0.6, -0.4, 0.69, 0, 20, 0)
 shadow_enabled = true
 
+[node name="Sun" type="HelgaSun" parent="."]
+light_path = NodePath("../DirectionalLight3D")
+aircraft_path = NodePath("../HelgaAircraft")
+
 [node name="Atmosphere" type="HelgaAtmosphere" parent="."]
 follow_target_path = NodePath("../HelgaAircraft")
 sun_path = NodePath("../DirectionalLight3D")
@@ -120,6 +124,7 @@ grounded_altitude_m = 5.1
 [node name="Gravity" type="HelgaGravity" parent="HelgaAircraft"]
 
 [node name="StationKeeping" type="HelgaStationKeeping" parent="HelgaAircraft"]
+sun_path = NodePath("../../Sun")
 
 [node name="ReactionControl" type="HelgaReactionControl" parent="HelgaAircraft"]
 
@@ -289,6 +294,7 @@ comms_controller_path = NodePath("../CommsController")
 gravity_path = NodePath("../HelgaAircraft/Gravity")
 station_keeping_path = NodePath("../HelgaAircraft/StationKeeping")
 reaction_control_path = NodePath("../HelgaAircraft/ReactionControl")
+sun_path = NodePath("../Sun")
 autopilot_path = NodePath("../HelgaAircraft/Autopilot")
 floating_origin_path = NodePath("../FloatingOrigin")
 

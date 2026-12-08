@@ -17,13 +17,20 @@
 // and an ideal battery, minus the bus load, which drops to safe_load_w in
 // SAFE and FAULT. As in the library's mission run, in THRUST the ABEP is
 // offered what it is rated for, or what the array and the battery can give
-// over this step if that is less. There is no day and night yet (the sun
-// stays where it is relative to the aircraft), so the array is always lit
-// and facing the sun, and the battery only drains if the ABEP and the bus
-// together outdraw the array. Eclipses are the next step: they need the sun
-// to move, and then thrust_in_eclipse and the battery size start to matter.
-// The thruster has no temperature model, so the thermal thresholds are off
-// (infinite, the library's default).
+// over this step if that is less. Sunlight is HelgaSun's (sun.h): the array
+// faces the sun whenever it is lit (the library's assumption), and gives
+// nothing in the Earth's shadow, where the battery carries the bus and,
+// with thrust_in_eclipse, the ABEP. The thruster has no temperature model,
+// so the thermal thresholds are off (infinite, the library's default).
+//
+// Helga's battery is not a separate pack: it is the ionic liquid of its
+// active heat shield, in a tank near the bottom of the airframe, which
+// stores the energy as well as carrying away reentry heat. So what station
+// keeping draws from it is charge the heat shield won't have at reentry.
+// The mode machine's soc_thrust_stop is that reserve: below it the ABEP
+// stops and the tank only recharges, so station keeping never takes the
+// heat shield's last fifth (the library's default 20%). Only the bus,
+// shedding to safe_load_w in SAFE, draws below it, and only with no sun.
 //
 // The hold. Thrust only changes the orbit's energy, so what is held is the
 // semi-major axis, the orbit's mean radius, at the value it had when station
@@ -48,6 +55,7 @@
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/rigid_body3d.hpp>
+#include <godot_cpp/variant/node_path.hpp>
 #include <godot_cpp/variant/string.hpp>
 
 #include <memory>
@@ -58,6 +66,7 @@ class HelgaAerodynamics;
 class HelgaFlightComputer;
 class HelgaGravity;
 class HelgaPropulsion;
+class HelgaSun;
 
 class HelgaStationKeeping : public Node {
     GDCLASS(HelgaStationKeeping, Node)
@@ -68,6 +77,8 @@ private:
     HelgaFlightComputer *flight_computer = nullptr;
     HelgaGravity *gravity = nullptr;
     HelgaPropulsion *propulsion = nullptr;
+    NodePath sun_path;
+    HelgaSun *sun = nullptr;
 
     bool enabled = true;
     double hold_time_constant_s = 1800.0;
@@ -82,12 +93,17 @@ private:
     double battery_capacity_wh = 50000.0;
     double battery_initial_fraction = 1.0;
 
-    // Mode machine policy (flight.hpp), the library's defaults.
+    // Mode machine policy (flight.hpp): the library's defaults, but for
+    // thrust_in_eclipse. The library's is false; Helga's ABEP is
+    // intake-limited, so it can't make up in daylight what it loses coasting
+    // through the 40% of a low orbit in the Earth's shadow (measured: 300 km
+    // then sinks 3.9 m a revolution). Thrusting on the battery through the
+    // shadow holds it, and costs 12% of the charge a night.
     double soc_safe_enter = 0.10;
     double soc_safe_exit = 0.30;
     double soc_thrust_stop = 0.20;
     double soc_thrust_start = 0.50;
-    bool thrust_in_eclipse = false;
+    bool thrust_in_eclipse = true;
     double fault_hold_s = 600.0;
 
     std::unique_ptr<abep::Battery> battery;
@@ -122,6 +138,8 @@ public:
 
     bool get_enabled() const { return enabled; }
     void set_enabled(bool v) { enabled = v; }
+    NodePath get_sun_path() const { return sun_path; }
+    void set_sun_path(const NodePath &p) { sun_path = p; }
     bool is_engaged() const { return engaged; }
     // OFF, STANDBY (not in ORBIT), MANUAL (throttle open), or the mode
     // machine's SAFE / CHARGE / COAST / THRUST / FAULT.

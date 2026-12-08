@@ -251,9 +251,12 @@ simplified guessing game:
   any zoom. A bright sky washes them out, so they appear from about 25 km
   up. The sky turns overhead as the aircraft travels round the planet, one
   turn per circumference, as in orbit.
-- **The sun** stays where the scene's light is (30 degrees up, to the
-  north-east) relative to the aircraft wherever it flies: no day and night
-  yet. Fixing it in space would bring sunsets and eclipses in orbit.
+- **The sun** is fixed among the stars (`src/sun.h`, see "Day and night"
+  under "Orbit, thin air, station keeping and reaction control"). It starts
+  where the scene's light is (30 degrees up, to the north-east) and moves
+  across the sky as the aircraft goes round the planet: hardly at all in
+  ordinary flight, once round per orbit, with sunsets, nights in the
+  Earth's shadow and sunrises over the limb.
 - **Cost**: on the development laptop's Intel Iris Xe at 1920x1200, 102 to
   114 FPS with vsync off from the runway to orbit, the same as the old flat
   sky (100 to 112). Two things got it there from a first 39 to 57:
@@ -673,7 +676,13 @@ holds the orbit wherever it then is. The mode machine is the ABEP library's
 battery's state of charge, sunlight, the air's density, the thruster's
 temperature and a fault flag. Power is its `power.hpp`: a solar array and an
 ideal battery, minus the bus load, which drops in SAFE and FAULT; a brownout
-is a fault. In THRUST the ABEP is asked for the thrust that holds the
+is a fault. Helga's battery is its heat shield: the ionic liquid in a tank
+near the bottom of the airframe stores the energy as well as carrying the
+reentry heat away. So whatever station keeping draws at night is charge the
+heat shield won't have at reentry, and the mode machine's thrust-stop level
+is that reserve: below 20% the ABEP stops and the tank only recharges (only
+the bus, shed in SAFE, goes lower, and only without sun). The HUD's IL BATT
+line turns amber below it. In THRUST the ABEP is asked for the thrust that holds the
 orbit's semi-major axis (its mean radius) where it was when station keeping
 took over,
 
@@ -689,10 +698,11 @@ jets meanwhile hold the nose prograde, which the ABEP's intake needs.
 | `hold_time_constant_s` (T) | 1800 s | how fast an error in the orbit is taken out |
 | `solar_array_area_m2`, `solar_array_efficiency` | 60 m^2, 0.295 | 24.1 kW in sunlight (29.5%: Romano et al.'s beginning-of-life figure) |
 | `bus_load_w`, `safe_load_w` | 5 kW, 1.5 kW | housekeeping, and what's left in SAFE and FAULT |
-| `battery_capacity_wh`, `battery_initial_fraction` | 50 kWh, 1.0 | |
+| `battery_capacity_wh`, `battery_initial_fraction` | 50 kWh, 1.0 | the heat shield's ionic-liquid tank as a battery: Helga's own sizing |
 | `soc_safe_enter`, `soc_safe_exit` | 0.10, 0.30 | operating policy: the library's defaults |
-| `soc_thrust_stop`, `soc_thrust_start` | 0.20, 0.50 | operating policy: the library's defaults |
-| `thrust_in_eclipse`, `fault_hold_s` | false, 600 s | operating policy: the library's defaults |
+| `soc_thrust_stop`, `soc_thrust_start` | 0.20, 0.50 | operating policy, the library's defaults; the stop level is the heat-shield reserve |
+| `thrust_in_eclipse` | true | operating policy: thrust through the Earth's shadow on the battery (the library's default is false; see "Day and night") |
+| `fault_hold_s` | 600 s | operating policy: the library's default |
 | `manual_throttle` | 0.02 | throttle above which the pilot has the engines |
 
 Flown at 300 km for a revolution with drag on, it held the semi-major axis
@@ -706,6 +716,44 @@ to 50% (12 min), THRUST again. Each CHARGE costs the orbit 1.8 m, and the
 THRUST after it, held to the intake's 28% margin over the drag, wins back
 only about 0.5 m: on that power budget the orbit slowly comes down (3.0 m
 below the hold after one revolution).
+
+### Day and night (`src/sun.h`)
+
+The sun is fixed among the stars. The flat world is the local-level frame
+of a round Earth carried along under the aircraft, and that frame turns
+against the stars at (up x v_h) / r as the aircraft travels: once per
+orbit in orbit, 1.3 degrees in ten minutes at 250 m/s. HelgaSun turns the
+sun the other way, in 64 bits, every physics step, and points the scene's
+light along it, so the sky shader's planet and terminator, the terrain and
+the aircraft's own lighting all follow. On the ground nothing moves: the
+Earth doesn't rotate in this sim, so there is no time of day beyond what
+flying round it brings, and the airfield keeps its afternoon sun.
+
+The Earth's shadow is the ABEP library's (`abep/eclipse.hpp`): a cylinder of
+the Earth's radius behind it, with no penumbra. In it the solar array gives
+nothing and the light goes out, faded over 20 km of depth into the shadow
+(about 9 s in low orbit) so night doesn't fall in one frame. With the sun in
+the orbit plane (beta 0) the shadow covers 40.4% of a 300 km orbit, 36.5 of
+its 90.4 minutes, and 59.6% is daylight: the library's own run of the same
+case gives 59.5% (its shadow is the equatorial radius, 7 km wider). The
+HUD's SUN line shows sunlight or eclipse, the time to the next sunset or
+sunrise, the beta angle and the shadowed share of the orbit.
+
+Flown for two orbits at 300 km with the sun in the orbit plane, each night
+lasted 2,191.6 s, 40.42% of the orbit, as the closed form gives; the first
+sunset came at the second the HUD's countdown said, the sun was back within
+0.001 degrees of where it started after the two orbits, and deep in the
+shadow the light was out. With the library's own policy, no thrust in
+eclipse, station keeping coasts through each night: the orbit sinks 5.6 m
+in the dark, the intake-limited ABEP wins back only about a third of that
+by day, and it comes down 3.9 m a revolution (13.9 m with no station keeping
+at all). Thrusting through the night on the battery holds it to the
+millimetre, and the ionic-liquid tank, which is the heat shield, falls only
+to 88% by sunrise, far above its 20% reserve. So Helga thrusts in eclipse by
+default (`thrust_in_eclipse` true, where the library's default is false).
+The library's own figures for the case agree: holding 300 km takes 4.76 kW
+all the way round, which needs 16.4 kW of array in sunlight; Helga's gives
+24.1 kW.
 
 ### Reaction control (`src/reaction_control.h`)
 
@@ -759,9 +807,10 @@ and up (U, V, W) beneath it.
 In ASCENT and ORBIT an orbit panel shows apoapsis and periapsis (amber once
 the periapsis is below 120 km), period and eccentricity, station keeping's
 mode and the altitude it holds, drag against the ABEP's thrust and power
-(and which of the two limits it), and the battery with its net power. While
-armed, an RCS line shows the jets' mode, the peroxide left and which jets
-are firing.
+(and which of the two limits it), the battery with its net power, and the
+sun: daylight or eclipse, the time to the next sunset or sunrise, the beta
+angle and the orbit's shadowed share. While armed, an RCS line shows the
+jets' mode, the peroxide left and which jets are firing.
 
 ### The flight computer and real orbits
 
@@ -777,7 +826,8 @@ later.
 
 `orbit_check.gd` (in the flight-test scripts) flies one case per headless
 run: `phase=circular`, `ellipse`, `ellipse32` (Jolt alone, for comparison),
-`decay`, `hold`, `power`, `fsm` and `rcs`.
+`decay`, `hold` and `power` (in constant sunlight), `eclipse` and
+`eclipse_on`, `fsm` and `rcs`.
 
 | Phase | Flown | Result |
 |---|---|---|
@@ -788,6 +838,8 @@ run: `phase=circular`, `ellipse`, `ellipse32` (Jolt alone, for comparison),
 | `hold` | station keeping, drag on | semi-major axis held to 0.1 mm; 65.233 mN of ABEP against 65.233 mN of drag, at 4.76 kW |
 | `power` | a 20 m^2 array and a 2 kWh battery | THRUST 67 min and CHARGE 23 min in the revolution; 3.0 m below the hold at the end |
 | `fsm` | 300 x 511 km in ORBIT, then a 131 m/s retro burn | stays in ORBIT sinking at up to 120 m/s; REENTRY 30 s after the burn |
+| `eclipse` | two orbits with day and night, no thrust in eclipse | 40.42% of each orbit in shadow, as the closed form gives; 3.9 m lower each revolution; the tank never below 94% |
+| `eclipse_on` | the same, thrusting through the night | orbit held to the millimetre; the tank down to 88% by each sunrise |
 | `rcs` | the jets in orbit | 1.02 deg/s^2 in pitch, 5 deg/s held, attitude held to 0.02 deg, round to retrograde in 37 s, back to prograde in 89 s, 139 kg; the ball reads P +40.1 and Y 184 |
 
 The existing flight suite (18 tests, 167 checks) passes before and after.
@@ -798,11 +850,16 @@ bounce.
 
 ### Next
 
-- Day and night. The sun stays where it is relative to the aircraft, so the
-  array is always lit. With eclipses (the sun has to move, or the planet turn
-  under it) `thrust_in_eclipse`, the battery's size and the mode machine's
-  CHARGE and COAST start to matter, as the ABEP library's `eclipse.hpp`
-  already models them.
+- Lights on the aircraft. On the night side nothing lights Helga, so from
+  the chase camera it disappears (true to life: the Shuttle used
+  floodlights). Navigation lights and floodlights would bring it back.
+- The sky shader turns the stars and the planet by distance flown over R,
+  where an orbit turns by distance over R + h: at 300 km its stars go round
+  4.7% too fast, so the (correctly moving) sun drifts about 17 degrees
+  against them per orbit. Feeding it HelgaGravity's downrange angle would
+  fix that.
+- The Earth's rotation (a time of day on the ground) and the sun's own
+  drift of a degree a day.
 - The TWCS throttle's thumb mini-stick as an X-15-style left-hand reaction
   control stick. Its axes need a guided check on the hardware first.
 - RCS jet puffs and sound, a thruster temperature model for the ABEP, and

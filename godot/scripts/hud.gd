@@ -19,6 +19,7 @@ extends CanvasLayer
 @export var gravity_path: NodePath
 @export var station_keeping_path: NodePath
 @export var reaction_control_path: NodePath
+@export var sun_path: NodePath
 @export var autopilot_path: NodePath
 @export var floating_origin_path: NodePath
 
@@ -37,6 +38,7 @@ var comms_controller: HelgaCommsController
 var gravity: HelgaGravity
 var station_keeping: HelgaStationKeeping
 var reaction_control: HelgaReactionControl
+var sun: HelgaSun
 var autopilot: HelgaAutopilot
 
 ## States where the reentry corridor instruments are relevant -- see
@@ -67,6 +69,7 @@ func _ready() -> void:
 	gravity = get_node_or_null(gravity_path) as HelgaGravity
 	station_keeping = get_node_or_null(station_keeping_path) as HelgaStationKeeping
 	reaction_control = get_node_or_null(reaction_control_path) as HelgaReactionControl
+	sun = get_node_or_null(sun_path) as HelgaSun
 	autopilot = get_node_or_null(autopilot_path) as HelgaAutopilot
 	comms_controller = get_node_or_null(comms_controller_path) as HelgaCommsController
 	floating_origin = get_node_or_null(floating_origin_path) as HelgaFloatingOrigin
@@ -248,8 +251,24 @@ func _update_orbit_panel() -> void:
 		else:
 			%StationKeepingLabel.text = "SK  %s" % mode
 		%StationKeepingLabel.modulate = SK_MODE_COLORS.get(mode, Color.WHITE)
-		%BatteryLabel.text = "BATT  %3d%%  %5.1f kWh  %+5.1f kW" % [roundi(station_keeping.get_battery_fraction() * 100.0),
+		# The battery is the heat shield's ionic-liquid tank: below the reserve
+		# (soc_thrust_stop) it reads amber, as that charge is the heat shield's.
+		var charge := station_keeping.get_battery_fraction()
+		%BatteryLabel.text = "IL BATT  %3d%%  %5.1f kWh  %+5.1f kW" % [roundi(charge * 100.0),
 				station_keeping.get_battery_energy_wh() / 1000.0, station_keeping.get_net_power_w() / 1000.0]
+		%BatteryLabel.add_theme_color_override("font_color",
+				Color(1.0, 0.85, 0.3, 1) if charge < station_keeping.get_soc_thrust_stop() else Color(0.6, 0.85, 1.0, 1))
+	# Day and night (src/sun.h): in sunlight or the Earth's shadow, the time
+	# to the next sunset or sunrise, the beta angle and the shadowed share.
+	if sun != null:
+		var lit := sun.is_sunlit()
+		var when := ""
+		var seconds := sun.get_seconds_to_terminator()
+		if seconds >= 0.0:
+			when = "%s %d:%02d" % ["SUNSET" if lit else "SUNRISE", int(seconds) / 60, int(seconds) % 60]
+		%SunLabel.text = "SUN  %s  %s  BETA %+d  SHADOW %d%%" % ["LIT" if lit else "ECLIPSE", when, roundi(sun.get_beta_deg()),
+				roundi(sun.get_eclipse_fraction() * 100.0)]
+		%SunLabel.modulate = Color(1.0, 0.92, 0.6, 1) if lit else Color(0.55, 0.65, 1.0, 1)
 
 const PERIAPSIS_WARNING_M := 120000.0
 const SK_MODE_COLORS := {

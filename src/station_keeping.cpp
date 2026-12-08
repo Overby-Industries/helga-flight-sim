@@ -3,6 +3,7 @@
 #include "flight_computer.h"
 #include "gravity.h"
 #include "propulsion.h"
+#include "sun.h"
 
 #include "abep/units.hpp"
 
@@ -79,6 +80,7 @@ void HelgaStationKeeping::_ready() {
             propulsion = Object::cast_to<HelgaPropulsion>(child);
         }
     }
+    sun = Object::cast_to<HelgaSun>(get_node_or_null(sun_path));
     if (battery_ok(battery_capacity_wh, battery_initial_fraction)) {
         battery = std::make_unique<abep::Battery>(battery_capacity_wh, battery_capacity_wh * battery_initial_fraction);
     }
@@ -122,12 +124,15 @@ void HelgaStationKeeping::_physics_process(double p_delta) {
         target_semi_major_axis_m = gravity->get_semi_major_axis_m();
     }
 
+    // Sunlight: HelgaSun's shadow; without one, always lit.
+    const bool lit = sun == nullptr || sun->is_sunlit();
+
     // 3. Decide the mode.
     abep::Mode mode = abep::Mode::Safe;
     if (engaged) {
         abep::Flags flags;
         flags.battery_fraction = std::min(1.0, std::max(0.0, battery->energy_wh() / battery->capacity_wh()));
-        flags.sunlit = true; // no day and night yet
+        flags.sunlit = lit;
         const double density = aerodynamics != nullptr ? aerodynamics->get_air_density() : 0.0;
         flags.density_kg_m3 = std::isfinite(density) ? std::max(0.0, density) : 0.0;
         flags.temperature_k = 0.0; // no thermal model: the thresholds are infinite
@@ -139,7 +144,7 @@ void HelgaStationKeeping::_physics_process(double p_delta) {
     // 4. Power: the array, the load for the mode, and what the ABEP may have.
     const bool array_ok = std::isfinite(solar_array_area_m2) && solar_array_area_m2 >= 0.0
         && solar_array_efficiency >= 0.0 && solar_array_efficiency <= 1.0;
-    array_power_w = array_ok ? abep::solar_array_power(solar_array_area_m2, solar_array_efficiency) : 0.0;
+    array_power_w = array_ok && lit ? abep::solar_array_power(solar_array_area_m2, solar_array_efficiency) : 0.0;
     const bool shed = engaged && (mode == abep::Mode::Safe || mode == abep::Mode::Fault);
     load_w = shed ? safe_load_w : bus_load_w;
     const double stored_w = battery ? battery->energy_wh() * 3600.0 / dt : 0.0;
@@ -250,6 +255,8 @@ void HelgaStationKeeping::set_fault_hold_s(double v) {
 }
 
 void HelgaStationKeeping::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("get_sun_path"), &HelgaStationKeeping::get_sun_path);
+    ClassDB::bind_method(D_METHOD("set_sun_path", "path"), &HelgaStationKeeping::set_sun_path);
     ClassDB::bind_method(D_METHOD("get_enabled"), &HelgaStationKeeping::get_enabled);
     ClassDB::bind_method(D_METHOD("set_enabled", "value"), &HelgaStationKeeping::set_enabled);
     ClassDB::bind_method(D_METHOD("is_engaged"), &HelgaStationKeeping::is_engaged);
@@ -296,6 +303,7 @@ void HelgaStationKeeping::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_fault_hold_s", "value"), &HelgaStationKeeping::set_fault_hold_s);
 
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "enabled"), "set_enabled", "get_enabled");
+    ADD_PROPERTY(PropertyInfo(Variant::NODE_PATH, "sun_path"), "set_sun_path", "get_sun_path");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "hold_time_constant_s"), "set_hold_time_constant_s", "get_hold_time_constant_s");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "manual_throttle", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_manual_throttle", "get_manual_throttle");
     ADD_GROUP("Power", "");

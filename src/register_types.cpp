@@ -10,6 +10,7 @@
 #include "gravity.h"
 #include "station_keeping.h"
 #include "reaction_control.h"
+#include "sun.h"
 #include "autopilot.h"
 #include "terrain.h"
 #include "atmosphere.h"
@@ -41,6 +42,7 @@ void initialize_helga_flight_sim_module(ModuleInitializationLevel p_level) {
     ClassDB::register_class<HelgaGravity>();
     ClassDB::register_class<HelgaStationKeeping>();
     ClassDB::register_class<HelgaReactionControl>();
+    ClassDB::register_class<HelgaSun>();
     ClassDB::register_class<HelgaAutopilot>();
     ClassDB::register_class<HelgaTerrain>();
     ClassDB::register_class<HelgaAtmosphere>();

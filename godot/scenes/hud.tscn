@@ -270,7 +270,7 @@ anchor_right = 0.5
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 362.0
-offset_top = -212.0
+offset_top = -236.0
 offset_right = 692.0
 offset_bottom = -44.0
 theme_override_constants/separation = 4
@@ -304,6 +304,11 @@ theme_override_colors/font_color = Color(0.6, 0.85, 1.0, 1)
 unique_name_in_owner = true
 text = "BATT  100%"
 theme_override_colors/font_color = Color(0.6, 0.85, 1.0, 1)
+
+[node name="SunLabel" type="Label" parent="Root/OrbitPanel"]
+unique_name_in_owner = true
+text = "SUN  LIT"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 
 [node name="WarningLabel" type="Label" parent="Root"]
 unique_name_in_owner = true
