@@ -119,6 +119,10 @@ grounded_altitude_m = 5.1
 
 [node name="Gravity" type="HelgaGravity" parent="HelgaAircraft"]
 
+[node name="StationKeeping" type="HelgaStationKeeping" parent="HelgaAircraft"]
+
+[node name="ReactionControl" type="HelgaReactionControl" parent="HelgaAircraft"]
+
 [node name="Autopilot" type="HelgaAutopilot" parent="HelgaAircraft"]
 
 [node name="Propulsion" type="HelgaPropulsion" parent="HelgaAircraft"]
@@ -283,6 +287,8 @@ propulsion_path = NodePath("../HelgaAircraft/Propulsion")
 reentry_system_path = NodePath("../HelgaAircraft/ReentrySystem")
 comms_controller_path = NodePath("../CommsController")
 gravity_path = NodePath("../HelgaAircraft/Gravity")
+station_keeping_path = NodePath("../HelgaAircraft/StationKeeping")
+reaction_control_path = NodePath("../HelgaAircraft/ReactionControl")
 autopilot_path = NodePath("../HelgaAircraft/Autopilot")
 floating_origin_path = NodePath("../FloatingOrigin")
 

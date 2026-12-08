@@ -44,6 +44,8 @@ extends RigidBody3D
 @onready var gravity: HelgaGravity = $Gravity
 @onready var reentry_system: HelgaReentrySystem = $ReentrySystem
 @onready var autopilot: HelgaAutopilot = $Autopilot
+@onready var station_keeping: HelgaStationKeeping = get_node_or_null("StationKeeping")
+@onready var reaction_control: HelgaReactionControl = get_node_or_null("ReactionControl")
 @onready var terrain: Node = get_node_or_null("../Terrain")
 @onready var weight_on_wheels: HelgaWeightOnWheels = get_node_or_null("WeightOnWheels")
 
@@ -198,6 +200,10 @@ func _physics_process(delta: float) -> void:
 	aerodynamics.aileron = roll_input
 	aerodynamics.rudder = _with_yaw_stability(yaw_input)
 	aerodynamics.flaps = FLAP_STAGES[flap_stage_index]
+	# The reaction jets take the same stick; they only fire where the air is
+	# too thin for the surfaces (src/reaction_control.h).
+	if reaction_control != null:
+		reaction_control.set_commands(pitch_input, roll_input, yaw_input)
 
 	# Held at zero until the preflight checklist is complete, which keeps
 	# HelgaFlightComputer's own PREFLIGHT->TAXI guard condition (throttle
@@ -210,7 +216,8 @@ func _physics_process(delta: float) -> void:
 
 	var horizontal_speed := Vector2(linear_velocity.x, linear_velocity.z).length()
 	_update_ground_spoilers(delta, effective_throttle, horizontal_speed)
-	flight_computer.evaluate_auto_transition(global_position.y, aerodynamics.get_airspeed(), linear_velocity.y, effective_throttle, horizontal_speed, gravity.get_orbital_velocity_ms())
+	flight_computer.evaluate_auto_transition(global_position.y, aerodynamics.get_airspeed(), linear_velocity.y, effective_throttle, horizontal_speed,
+			gravity.get_orbital_velocity_ms(), gravity.get_periapsis_altitude_m())
 
 	# Safety net against clipping through the ground: a fast, rotating
 	# rigid body can outrun Jolt's own contact resolution for a tick or
@@ -273,6 +280,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			flap_stage_index = (flap_stage_index + 1) % FLAP_STAGES.size()
 		elif event.physical_keycode == KEY_O:
 			autopilot.engaged = not autopilot.engaged
+		elif event.physical_keycode == KEY_J and reaction_control != null:
+			# The reaction control system's master switch.
+			reaction_control.enabled = not reaction_control.enabled
+		elif event.physical_keycode == KEY_K and station_keeping != null:
+			# Station keeping (src/station_keeping.h): holds the orbit with the
+			# ABEP in ORBIT, with the throttle at idle.
+			station_keeping.enabled = not station_keeping.enabled
 
 func _print_joypad_debug_info() -> void:
 	var devices := Input.get_connected_joypads()

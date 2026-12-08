@@ -68,8 +68,9 @@ private:
     // as tunable properties like the rest of the sim's physical constants
     // rather than hardcoded, since none of these are real published
     // numbers -- they're this sim's own placeholders until real data
-    // (a taxi/tower clearance model, real orbital mechanics) replaces
-    // the ones called out below.
+    // (a taxi/tower clearance model, for one) replaces the ones called
+    // out below. The orbital ones now read real orbital mechanics
+    // (gravity.h).
     double grounded_altitude_m = 3.5;        // AGL; below this + low vspeed reads as "on the ground"
     double grounded_vspeed_ms = 1.0;         // |vertical speed| below this counts as settled
     double airborne_climb_altitude_m = 15.0; // AGL; above this while climbing reads as "away and climbing"
@@ -81,7 +82,8 @@ private:
     double ascent_commit_throttle = 0.9;     // CRUISE->ASCENT, and APPROACH/LANDING->GO_AROUND
     double orbit_altitude_m = 100000.0;      // ASCENT->ORBIT altitude floor -- paired with orbital_velocity_fraction below
     double orbital_velocity_fraction = 0.9;  // ASCENT->ORBIT also needs horizontal speed >= this fraction of HelgaGravity's real circular-orbit speed -- see gravity.h
-    double deorbit_vspeed_ms = -5.0;         // ORBIT->REENTRY -- sustained descent reads as a deorbit burn
+    double deorbit_vspeed_ms = -5.0;         // ORBIT->REENTRY -- sustained descent reads as a deorbit burn...
+    double entry_interface_altitude_m = 120000.0; // ...once the periapsis (or the aircraft) is below this, the reentry profile's top (reentry_flight_plan.gd)
     double approach_altitude_m = 3000.0;     // REENTRY->APPROACH, terminal-area handoff
     double flare_altitude_m = 15.0;          // APPROACH->LANDING
     double rollout_airspeed_ms = 5.0;        // LANDING->POST_LANDING_CHECK, roll essentially done
@@ -112,8 +114,11 @@ public:
     // call -- see the transition table documented in flight_computer.cpp.
     // horizontal_speed_ms/orbital_velocity_ms are only consulted for the
     // ASCENT->ORBIT check (orbital_velocity_ms comes from HelgaGravity's
-    // get_orbital_velocity_ms(), see gravity.h).
-    void evaluate_auto_transition(double altitude_m, double airspeed_ms, double vertical_speed_ms, double throttle, double horizontal_speed_ms, double orbital_velocity_ms);
+    // get_orbital_velocity_ms(), see gravity.h), and periapsis_altitude_m
+    // (HelgaGravity's get_periapsis_altitude_m()) for ORBIT->REENTRY; left
+    // out, it reads as below the entry interface (the rule before orbits
+    // were real).
+    void evaluate_auto_transition(double altitude_m, double airspeed_ms, double vertical_speed_ms, double throttle, double horizontal_speed_ms, double orbital_velocity_ms, double periapsis_altitude_m = -1.0);
 
     int get_current_state() const;
     bool is_known_state(int state) const;
@@ -143,6 +148,8 @@ public:
     void set_orbit_altitude_m(double v) { orbit_altitude_m = v; }
     double get_deorbit_vspeed_ms() const { return deorbit_vspeed_ms; }
     void set_deorbit_vspeed_ms(double v) { deorbit_vspeed_ms = v; }
+    double get_entry_interface_altitude_m() const { return entry_interface_altitude_m; }
+    void set_entry_interface_altitude_m(double v) { entry_interface_altitude_m = v; }
     double get_approach_altitude_m() const { return approach_altitude_m; }
     void set_approach_altitude_m(double v) { approach_altitude_m = v; }
     double get_flare_altitude_m() const { return flare_altitude_m; }

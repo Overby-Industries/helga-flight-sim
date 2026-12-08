@@ -89,9 +89,16 @@ the game, with 19 skin temperature sensors (nose, leading edges, inlet
 lips, cockpit windows, underside and control surfaces) on a planform
 display. The sky is a whole planet: the horizon curves with altitude,
 the ground and its haze blend into the planet seen from high up, and the
-stars show only above the limb. There are no cockpit instruments yet, and
-the physics has no orbital mechanics yet (gravity pulls straight down on
-a flat world), so a true orbit can't be flown.
+stars show only above the limb. There are no cockpit instruments yet.
+Orbits are real: gravity over a round Earth makes level flight at orbital
+speed a Kepler orbit (a 300 km one keeps its 90.4 minute period), the air
+thins into the 1976 standard's thermosphere and brings an orbit down at the
+rate Overby Industries' ABEP Ion Propulsion Simulator gives, the ABEP units
+become air-breathing ion thrusters that can hold it up (station keeping,
+with that simulator's own flight modes, solar array and battery), and
+X-15-style hydrogen-peroxide reaction jets turn the aircraft above the air.
+A six-degree-of-freedom attitude ball sits beside the attitude indicator.
+There's no day and night yet: the sun stays where it is.
 
 ## Playing the download
 
@@ -121,6 +128,20 @@ red lights when you're on the glide path. With landing flaps, fly the
 approach at about 92 m/s and start the flare early, around 15 m: even
 full back stick raises the nose only a couple of degrees at that speed.
 
+Above about 100 km the control surfaces have nothing to push on, and the
+reaction jets take over from the same stick (in ascent, orbit and reentry,
+below about 1 kPa of dynamic pressure): the stick sets a turn rate, and
+letting go holds the attitude. The ball to the right of the attitude
+indicator reads true in any attitude, with the green marker where you're
+going. The flight computer reads ORBIT once you're above 100 km, level, at
+90% of orbital speed or more; the HUD then shows the orbit (apoapsis,
+periapsis, period) and station keeping. With the throttle at idle, station
+keeping points the nose prograde and holds the orbit against drag with the
+ABEP units, on the solar array and the battery; opening the throttle hands
+the engines back to you. To come home, turn retrograde and burn: once the
+periapsis is below 120 km and you're descending, the flight computer starts
+the reentry.
+
 | Control | T.16000M FCS and TWCS | Keyboard |
 |---|---|---|
 | Pitch and roll | Stick | Arrow keys |
@@ -131,8 +152,8 @@ full back stick raises the nose only a couple of degrees at that speed.
 
 Keys: **F** flaps (up, takeoff, landing), **G** gear, **C** camera,
 **T** radio (call, or read back), **H** skin temperature panel, **O**
-autopilot, **R** record, **P** replay, **F12** joystick debug, **Esc**
-menu. Another joystick or gamepad flies pitch,
+autopilot, **K** station keeping, **J** reaction jets (RCS), **R** record,
+**P** replay, **F12** joystick debug, **Esc** menu. Another joystick or gamepad flies pitch,
 roll and yaw from its first three axes.
 
 ATC calls and your readbacks are spoken aloud with your computer's own

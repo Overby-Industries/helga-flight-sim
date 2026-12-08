@@ -17,6 +17,8 @@ extends CanvasLayer
 @export var reentry_system_path: NodePath
 @export var comms_controller_path: NodePath
 @export var gravity_path: NodePath
+@export var station_keeping_path: NodePath
+@export var reaction_control_path: NodePath
 @export var autopilot_path: NodePath
 @export var floating_origin_path: NodePath
 
@@ -33,6 +35,8 @@ var propulsion: HelgaPropulsion
 var reentry_system: HelgaReentrySystem
 var comms_controller: HelgaCommsController
 var gravity: HelgaGravity
+var station_keeping: HelgaStationKeeping
+var reaction_control: HelgaReactionControl
 var autopilot: HelgaAutopilot
 
 ## States where the reentry corridor instruments are relevant -- see
@@ -61,6 +65,8 @@ func _ready() -> void:
 	propulsion = get_node_or_null(propulsion_path) as HelgaPropulsion
 	reentry_system = get_node_or_null(reentry_system_path) as HelgaReentrySystem
 	gravity = get_node_or_null(gravity_path) as HelgaGravity
+	station_keeping = get_node_or_null(station_keeping_path) as HelgaStationKeeping
+	reaction_control = get_node_or_null(reaction_control_path) as HelgaReactionControl
 	autopilot = get_node_or_null(autopilot_path) as HelgaAutopilot
 	comms_controller = get_node_or_null(comms_controller_path) as HelgaCommsController
 	floating_origin = get_node_or_null(floating_origin_path) as HelgaFloatingOrigin
@@ -84,6 +90,14 @@ func _process(_delta: float) -> void:
 	%VSpeedLabel.text = "V/S  %+5.1f m/s" % vertical_speed
 	%AoaLabel.text = "AOA  %+5.1f deg" % aoa
 	%AttitudeIndicator.set_attitude(aircraft.global_transform.basis)
+	# Beside it, the all-attitude ball (attitude_ball.gd): the body rates, the
+	# velocity (64-bit in orbit, see src/gravity.h) and the jets' hold.
+	var spin := aircraft.global_transform.basis.inverse() * aircraft.angular_velocity
+	var rates := Vector3(rad_to_deg(spin.x), rad_to_deg(-spin.y), rad_to_deg(-spin.z))
+	var holding := reaction_control != null and reaction_control.is_holding_attitude()
+	var hold_errors := reaction_control.get_attitude_error_deg() if holding else Vector3.ZERO
+	var velocity := gravity.get_true_velocity() if gravity != null else aircraft.linear_velocity
+	%AttitudeBall.set_state(aircraft.global_transform.basis, velocity, rates, holding, hold_errors)
 	_update_heading()
 	%HeadingLabel.text = "HDG  %s" % HelgaNavigation.bearing_text(_heading)
 	var world := aircraft.global_position
@@ -135,12 +149,24 @@ func _process(_delta: float) -> void:
 	if gravity != null and flight_computer != null:
 		var orbit_relevant := flight_computer.get_current_state() in ORBITAL_VELOCITY_RELEVANT_STATES
 		%OrbitalVelocityLabel.visible = orbit_relevant
+		%OrbitPanel.visible = orbit_relevant
 		if orbit_relevant:
 			var horizontal_speed := Vector2(aircraft.linear_velocity.x, aircraft.linear_velocity.z).length()
 			var target := gravity.get_orbital_velocity_ms()
 			%OrbitalVelocityLabel.text = "ORB VEL %5.0f / %5.0f m/s" % [horizontal_speed, target]
 			var reached := target > 0.0 and horizontal_speed >= 0.9 * target
 			%OrbitalVelocityLabel.modulate = Color(0.4, 1.0, 0.55, 1) if reached else Color(1.0, 0.85, 0.3, 1)
+			_update_orbit_panel()
+
+	# The reaction jets (src/reaction_control.h), shown while they're armed:
+	# their mode, the propellant left and which jets are firing.
+	if reaction_control != null:
+		var rcs_mode := reaction_control.get_mode_name()
+		var rcs_shown := reaction_control.is_armed() or rcs_mode == "EMPTY"
+		%RcsLabel.visible = rcs_shown
+		if rcs_shown:
+			%RcsLabel.text = "RCS  %-8s %4.0f kg  %s" % [rcs_mode, reaction_control.get_propellant_kg(), reaction_control.get_firing_text()]
+			%RcsLabel.modulate = Color(1.0, 0.3, 0.2, 1) if rcs_mode == "EMPTY" else Color(0.4, 1.0, 0.55, 1)
 
 	if camera_rig != null:
 		var cam := camera_rig.get_active_camera()
@@ -195,6 +221,53 @@ func _process(_delta: float) -> void:
 			if approaching_to_land and not landing_gear.is_extended():
 				warning_text = "GEAR UP"
 	%WarningLabel.text = warning_text
+
+## The orbit (src/gravity.h) and station keeping (src/station_keeping.h):
+## apoapsis, periapsis and period; the station-keeping mode and the altitude
+## it holds; drag against the ABEP's thrust; and the battery.
+func _update_orbit_panel() -> void:
+	if gravity.is_orbit_bound():
+		%ApsidesLabel.text = "AP  %7.1f km   PE  %7.1f km" % [gravity.get_apoapsis_altitude_m() / 1000.0, gravity.get_periapsis_altitude_m() / 1000.0]
+		%PeriodLabel.text = "PERIOD  %5.1f min   E %.4f" % [gravity.get_orbital_period_s() / 60.0, gravity.get_eccentricity()]
+	else:
+		%ApsidesLabel.text = "ESCAPE   PE  %7.1f km" % (gravity.get_periapsis_altitude_m() / 1000.0)
+		%PeriodLabel.text = "PERIOD   --   E %.4f" % gravity.get_eccentricity()
+	# A periapsis down in the air means the orbit won't last.
+	%ApsidesLabel.modulate = Color(1.0, 0.85, 0.3, 1) if gravity.get_periapsis_altitude_m() < PERIAPSIS_WARNING_M else Color.WHITE
+	%DragLabel.text = "DRAG  %s" % force_text(aerodynamics.get_drag_force_n())
+	if propulsion != null:
+		var abep := propulsion.get_abep_thrust()
+		var limit := ""
+		if abep > 0.0 and propulsion.get_thin_air_fraction() > 0.0:
+			limit = "INTAKE-LTD" if propulsion.is_abep_intake_limited() else "POWER-LTD"
+		%AbepLabel.text = "ABEP  %s  %5.1f kW  %s" % [force_text(abep), propulsion.get_abep_power_w() / 1000.0, limit]
+	if station_keeping != null:
+		var mode := station_keeping.get_mode_name()
+		if station_keeping.is_engaged():
+			%StationKeepingLabel.text = "SK  %-7s  HOLD %6.1f km" % [mode, station_keeping.get_target_altitude_m() / 1000.0]
+		else:
+			%StationKeepingLabel.text = "SK  %s" % mode
+		%StationKeepingLabel.modulate = SK_MODE_COLORS.get(mode, Color.WHITE)
+		%BatteryLabel.text = "BATT  %3d%%  %5.1f kWh  %+5.1f kW" % [roundi(station_keeping.get_battery_fraction() * 100.0),
+				station_keeping.get_battery_energy_wh() / 1000.0, station_keeping.get_net_power_w() / 1000.0]
+
+const PERIAPSIS_WARNING_M := 120000.0
+const SK_MODE_COLORS := {
+	"THRUST": Color(0.4, 1.0, 0.55, 1),
+	"COAST": Color(0.4, 1.0, 0.55, 1),
+	"CHARGE": Color(1.0, 0.85, 0.3, 1),
+	"SAFE": Color(1.0, 0.45, 0.3, 1),
+	"FAULT": Color(1.0, 0.3, 0.2, 1),
+}
+
+## A force in the unit that suits it: kN, N or mN.
+static func force_text(newtons: float) -> String:
+	var size := absf(newtons)
+	if size >= 1000.0:
+		return "%6.1f kN" % (newtons / 1000.0)
+	if size >= 1.0:
+		return "%6.2f N" % newtons
+	return "%6.1f mN" % (newtons * 1000.0)
 
 ## Pointing nearly straight up or down, the heading has no meaning, so the
 ## last one is kept.
