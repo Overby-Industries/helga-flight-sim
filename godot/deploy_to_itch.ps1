@@ -3,6 +3,11 @@
 # to itch.io via butler (only uploads what changed, generates patches for the
 # itch.io app automatically). Mirrors aevoria-simulator's deploy_to_itch.ps1.
 #
+# The version is 1.0.<N>, where N is the build number itch.io gives the push.
+# The exe carries it in its Windows file properties, baked in at export, so
+# the script stamps the number this build WILL get (the live build's plus
+# one) before exporting, and checks after the push that itch.io agreed.
+#
 # Requires:
 #   - Godot 4.7.2 (the console .exe). Set the GODOT_EXE environment variable
 #     if it isn't at the default location below.
@@ -15,6 +20,7 @@
 #
 # Usage: powershell -File deploy_to_itch.ps1               build, check, publish
 #        powershell -File deploy_to_itch.ps1 -ExportOnly   stop before publishing
+#                                                          (leaves the version alone)
 
 param(
     [switch]$ExportOnly
@@ -55,6 +61,13 @@ function Get-LiveBuildId {
     return ($status.value.channels | Where-Object { $_.name -eq "windows" }).head
 }
 
+# Stamps "1.0.<N>" everywhere in the repo that quotes the version -- see
+# sync_version.ps1 at the repo root for the exact file list.
+function Sync-RepoVersion([int]$Number) {
+    powershell -File (Join-Path $RepoRoot "sync_version.ps1") -BuildNumber $Number
+    if ($LASTEXITCODE -ne 0) { throw "sync_version.ps1 failed with exit code $LASTEXITCODE" }
+}
+
 # ---- Fail early, with the fix, if anything is missing ----------------------
 if (-not (Test-Path $GodotExe)) {
     throw "Godot not found at '$GodotExe'. Install Godot 4.7.2 or set the GODOT_EXE environment variable."
@@ -72,6 +85,35 @@ if (-not $ExportOnly) {
     if (-not (Invoke-ButlerStatus)) {
         throw "butler can't read '$ItchGame'. Check the itch.io account name, or run 'butler login'."
     }
+}
+
+# ---- Stamp the number this build will get -----------------------------------
+# Godot bakes the version into the exe's file properties at export, from
+# export_presets.cfg, so it has to be there BEFORE the export -- syncing it
+# after the push left every exe saying it was the build before it. itch.io
+# numbers a channel's builds in order, so this one will be the live build's
+# number plus one; the publish step checks that.
+$stampedAhead = $false
+# If anything fails before itch.io has the build, set the repo back to the
+# number of whatever build is live, so it never claims one that isn't up.
+trap {
+    if ($script:stampedAhead) {
+        $script:stampedAhead = $false
+        $live = Get-LiveBuildId
+        $number = if ($live) { [int]$live.version } else { $liveNumber }
+        Write-Host "Not published -- setting the repo version back to the live build's, 1.0.$number."
+        Sync-RepoVersion $number
+    }
+    break
+}
+if (-not $ExportOnly) {
+    $liveBuild = Get-LiveBuildId
+    if (-not $liveBuild) { throw "butler status shows no live windows build to number this one after." }
+    $liveNumber = [int]$liveBuild.version
+    $nextNumber = $liveNumber + 1
+    Write-Host "The live build is 1.0.$liveNumber; stamping this one 1.0.$nextNumber..."
+    $stampedAhead = $true
+    Sync-RepoVersion $nextNumber
 }
 
 # ---- Build and export -------------------------------------------------------
@@ -130,21 +172,24 @@ if ($ExportOnly) {
 }
 
 # ---- Publish ----------------------------------------------------------------
-# Recorded BEFORE the push, so the post-push poll below has something to
-# compare against -- `butler status` right after a push can still return the
-# PREVIOUS build for a few seconds while itch.io finishes processing the new
-# one ("Build is now processing, should be up in a bit" is not a formality).
+# Read again just before the push: if another build went up while this one
+# was building, its stamp is wrong. This is also what the post-push poll
+# below compares against -- `butler status` right after a push can still
+# return the PREVIOUS build for a few seconds while itch.io finishes
+# processing the new one ("Build is now processing, should be up in a bit"
+# is not a formality).
 $beforeBuild = Get-LiveBuildId
+if (-not $beforeBuild -or $beforeBuild.id -ne $liveBuild.id) {
+    throw "The live build changed (or butler status failed) while this one was building, so its stamp, 1.0.$nextNumber, may be wrong. Run the deploy again."
+}
 
 Write-Host "Pushing to itch.io ($ItchTarget)..."
 & $ButlerExe push $BuildDir $ItchTarget
 if ($LASTEXITCODE -ne 0) { throw "butler push failed with exit code $LASTEXITCODE" }
+$stampedAhead = $false # itch.io has the build, so the stamp stays from here on
 
-# Pull the build number butler just assigned (the same number shown on the
-# public itch.io page) and stamp it as "1.0.<N>" everywhere else in the repo
-# that quotes a version -- see sync_version.ps1 at the repo root for the
-# exact file list. This intentionally reads it back from `butler status`
-# rather than trusting a locally-incremented counter, since butler is the
+# Read back the number itch.io gave the build (the same number shown on the
+# public itch.io page) rather than trusting the stamp, since butler is the
 # actual source of truth for "what build is live." Polls until the head
 # build id actually changes (or times out), rather than trusting the first
 # response.
@@ -156,14 +201,16 @@ for ($i = 0; $i -lt 60; $i++) {
     Start-Sleep -Seconds 5
 }
 if (-not $build -or ($beforeBuild -and $build.id -eq $beforeBuild.id)) {
-    throw "Timed out waiting for the new build to appear in butler status -- version numbers NOT synced. Re-run sync_version.ps1 by hand once 'butler status $ItchGame' shows the new build."
+    throw "Timed out waiting for the new build to appear in butler status. The repo and exe are stamped 1.0.$nextNumber, the number it should get; once 'butler status $ItchGame' shows the build, if its number differs, run sync_version.ps1 -BuildNumber <that number>."
 }
 if ($build.state -ne "completed") {
     Write-Host "Warning: new build $($build.id) is still in state '$($build.state)', not 'completed' -- proceeding anyway since the version number itself won't change further."
 }
-$buildNumber = $build.version
-Write-Host "Syncing repo version numbers to build #$buildNumber..."
-powershell -File (Join-Path $PSScriptRoot "..\sync_version.ps1") -BuildNumber $buildNumber
-if ($LASTEXITCODE -ne 0) { throw "sync_version.ps1 failed with exit code $LASTEXITCODE" }
-
-Write-Host "Done. Live version: 1.0.$buildNumber -- check status with: $ButlerExe status $ItchGame"
+$buildNumber = [int]$build.version
+if ($buildNumber -eq $nextNumber) {
+    Write-Host "Done. Live version: 1.0.$buildNumber, the version the exe carries -- check status with: $ButlerExe status $ItchGame"
+} else {
+    Write-Host "Warning: itch.io gave this build #$buildNumber, not #$nextNumber, so its exe says 1.0.$nextNumber. Syncing the repo to 1.0.$buildNumber; the next deploy will match again."
+    Sync-RepoVersion $buildNumber
+    Write-Host "Done. Live version: 1.0.$buildNumber -- check status with: $ButlerExe status $ItchGame"
+}

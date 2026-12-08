@@ -6,8 +6,10 @@
 # Mirrors aevoria-simulator's sync_version.ps1, scaled down to the files
 # that actually exist in this (much smaller) repo.
 #
-# Called automatically by godot/deploy_to_itch.ps1 after a successful push,
-# with the build number butler just reported. Can also be run by hand:
+# Called by godot/deploy_to_itch.ps1 before it exports, with the number
+# itch.io will give the build (the live build's plus one), so the exe carries
+# its own version -- and again if the deploy fails, or if itch.io gives the
+# build a different number. Can also be run by hand:
 #   powershell -File sync_version.ps1 -BuildNumber 12
 #
 # Deliberately narrow regexes (anchored to the surrounding text specific to
