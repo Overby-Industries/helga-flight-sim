@@ -103,7 +103,8 @@ In orbit there's day and night: the sun is fixed among the stars, so it
 rises and sets once round each orbit, and in the Earth's shadow the solar
 array gives nothing and the battery (the ionic liquid of the heat shield,
 in its tank near the bottom of the airframe) carries the aircraft until
-sunrise.
+sunrise. **Start in Orbit** on the main menu puts Helga straight into a
+300 km orbit, to fly all that without the climb.
 
 ## Playing the download
 
@@ -157,6 +158,17 @@ it for reentry: the IL BATT line turns amber below that.
 
 To come home, turn retrograde and burn: once the periapsis is below 120 km
 and you're descending, the flight computer starts the reentry.
+
+To fly the jets, station keeping and the orbit's day and night without the
+climb, choose **Start in Orbit** on the main menu. Helga starts 300 km up
+over the airfield, heading east at orbital speed with the gear up, in
+daylight with about 34 minutes to the first sunset. The jets are armed and
+station keeping holds the orbit: let go of the stick and the nose swings
+back to prograde, or press **K** to switch station keeping off, and the
+jets hold the nose wherever you leave it. Bring the throttle lever to idle
+before you start: the throttle takes the lever's position the first time
+it moves, and in orbit any throttle is a burn. **Esc**, then **Main Menu**,
+goes back to choose again.
 
 | Control | T.16000M FCS and TWCS | Keyboard |
 |---|---|---|
