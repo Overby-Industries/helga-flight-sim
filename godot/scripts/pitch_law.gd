@@ -21,7 +21,8 @@ extends Node
 ##  * FLIGHT: once the pilot has established a cruise climb -- gear and
 ##    flaps up, at least min_height_m up, at least min_speed_ms, climbing at
 ##    min_climb_ms or more with pitch and bank within limits, held for
-##    establish_s. Stays through level cruise, ascent and reentry.
+##    establish_s. Stays through level cruise, ascent and reentry. A
+##    start in orbit (orbit_start.gd) begins in it.
 ##  * PATTERN: once the pilot enters the traffic pattern -- below
 ##    pattern_ceiling_m and either near the field, no faster than
 ##    pattern_max_speed_ms and not climbing, or configured to land (gear
@@ -152,6 +153,14 @@ func _set_mode(next: Mode) -> void:
 	mode = next
 	_climb_time = 0.0
 	_pattern_time = 0.0
+
+## Straight into flight law, as if the cruise climb had been flown: for a
+## start already flying (orbit_start.gd).
+func start_in_flight() -> void:
+	_set_mode(Mode.FLIGHT)
+	flight_fraction = 1.0
+	if is_node_ready():
+		_apply()
 
 ## Whether the aircraft is, right now, flying a cruise climb.
 func is_in_cruise_climb() -> bool:

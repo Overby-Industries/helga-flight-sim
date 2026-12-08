@@ -1,4 +1,4 @@
-[gd_scene load_steps=33 format=3]
+[gd_scene load_steps=34 format=3]
 
 [ext_resource type="Script" path="res://scripts/aircraft_control.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2"]
@@ -28,6 +28,7 @@
 [ext_resource type="Shader" path="res://shaders/terrain.gdshader" id="26"]
 [ext_resource type="Script" path="res://scripts/livery.gd" id="27"]
 [ext_resource type="Script" path="res://scripts/aircraft_lights.gd" id="28"]
+[ext_resource type="Script" path="res://scripts/orbit_start.gd" id="29"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_airframe"]
 points = PackedVector3Array(0, -0.6, -18.3, -1.2, -1.15, -15, 1.2, -1.15, -15, -2.5, -1.15, -6, 2.5, -1.15, -6, -2.8, -1.15, 17, 2.8, -1.15, 17, -1.5, -1.2, 19.2, 1.5, -1.2, 19.2, 0, -0.78, 22.9, 0, 1.2, -16, -2, 2.8, -8, 2, 2.8, -8, -3, 1, 6, 3, 1, 6, -2.8, 0, 17, 2.8, 0, 17, 0, 0, 22.9)
@@ -53,6 +54,11 @@ shadow_enabled = true
 [node name="Sun" type="HelgaSun" parent="."]
 light_path = NodePath("../DirectionalLight3D")
 aircraft_path = NodePath("../HelgaAircraft")
+
+[node name="OrbitStart" type="Node" parent="."]
+script = ExtResource("29")
+aircraft_path = NodePath("../HelgaAircraft")
+sun_path = NodePath("../Sun")
 
 [node name="Atmosphere" type="HelgaAtmosphere" parent="."]
 follow_target_path = NodePath("../HelgaAircraft")

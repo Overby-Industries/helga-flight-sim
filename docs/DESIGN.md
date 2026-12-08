@@ -858,6 +858,43 @@ when the air is thick enough for the surfaces again it says they're back
 (10 s). With the jets' tank empty it says there's no way to turn until the
 air thickens.
 
+### Start in Orbit (`godot/scripts/orbit_start.gd`)
+
+The main menu's second button starts the flight in a circular 300 km orbit
+instead of parked at stand 1. It's for flying the reaction jets, station
+keeping and the orbit's day and night without the climb: from the runway
+the jets only arm about 65 km up. The button sets a static flag,
+`HelgaOrbitStart.requested`, and loads `main.tscn` the way Start Flight
+does (which clears the flag). The `OrbitStart` node sits ahead of the
+aircraft in the scene, so its `_ready` runs before the aircraft's nodes
+start, before any physics step and before the first frame; the airfield
+never shows. It sets:
+
+- 300 km up over the airfield, heading east (the way a launch from there
+  would go), at the circular speed;
+- wings level and the nose along the velocity, the gear up with its doors
+  shut (`HelgaLandingGear.stow_now()`), flaps up, throttle at idle;
+- the flight computer in ORBIT;
+- the pitch law in flight law (`HelgaPitchLaw.start_in_flight()`). The
+  established cruise climb that normally selects it never happens on the
+  way down from orbit, so without this the reentry would fly on the
+  shorter takeoff travel;
+- the exact 64-bit state, through `HelgaGravity.place()` on the first
+  physics frame, before HelgaGravity's own first step;
+- the sun 30 degrees from overhead, ahead in the orbit plane (beta 0): 60
+  degrees up, about 34 minutes of day before the first sunset, then 37 of
+  night.
+
+The HUD, ATC, checklist and debrief need nothing of their own. They read
+the flight computer, and ORBIT has no radio call. The jets arm at once (the
+HUD's cue says so). Station keeping takes the orbit at idle throttle and
+holds the nose prograde, and the stick turns the aircraft at the jets'
+rates. The way home is the reentry the climb would have ended with: a
+retrograde burn on the MHD-Lorentz units (about 4.8 m/s^2 in vacuum) until
+the periapsis is below 120 km. The throttle can't surprise the start: SDL
+reports the lever only once it moves, and until then the throttle stays at
+idle.
+
 ### The flight computer and real orbits
 
 ORBIT used to give way to REENTRY whenever the aircraft sank faster than
@@ -893,6 +930,22 @@ Its biggest changes: the Mach 7 climb runs 300 m higher at 0.1 deg less
 angle of attack (the curved-world relief), and a landing-flaps touchdown at
 next to no sink came down at 1.2 m/s where it was -0.5, still without a
 bounce.
+
+`orbit_start_check.gd` starts the game the way Start in Orbit does, and
+`menu_check.gd` goes through the menu itself: Start in Orbit, then Esc and
+Main Menu, then Start Flight.
+
+| Flown | Result |
+|---|---|
+| the start, before any physics step | 300 km up over the airfield, in ORBIT, gear stowed, flight law |
+| the first step | centre of mass at 300,000.0000 m, 7,729.892 m/s (the circular speed) on 090, nose on prograde, wings level; apoapsis and periapsis 300,000.000 m; the sun 60.00 degrees up at beta 0, sunset in 2,067 s |
+| three minutes hands off | apoapsis and periapsis still 300,000.000 m, 0 resyncs, nose on prograde, no jet propellant used, spoilers never moved, ATC silent |
+| up arrow for 8 s, then let go | 5.00 deg/s on the nose jets, 27.7 degrees off prograde; back within a degree of it 26.6 s after letting go |
+| K, then K again | station keeping off and the jets holding the attitude, then station keeping back and the nose prograde |
+| Start Flight after it | parked at stand 1, PREFLIGHT, gear down, takeoff law, checklist up |
+
+In a window with the HOTAS connected and left alone, the start held
+300.0 x 300.0 km for 20 s on no jet propellant.
 
 ### Next
 
@@ -999,7 +1052,11 @@ changes.
   outlines are traced from the aircraft's own meshes at load (projected
   onto a 12 cm grid, about 0.2 s once a session), so the drawing follows
   the model if the airframe changes; the control surfaces come from
-  `control_surfaces.gd`'s outlines.
+  `control_surfaces.gd`'s outlines. It takes the lower half of the left
+  side but stays below the instrument column's full length, every line
+  counted. So it keeps one size as the in-flight lines (orbital velocity,
+  the jets) come and go, and the last of them never runs into its header
+  (it did in orbit at 1920 x 1200).
 - **Debrief**: the peak skin temperature, at the sensor that came nearest
   its limit, and how near.
 

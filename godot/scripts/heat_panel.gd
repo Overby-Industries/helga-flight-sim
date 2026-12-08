@@ -1,9 +1,10 @@
 class_name HelgaHeatPanel
 extends Control
-## The thermal survey, lower left on the HUD: Helga's planform with its
-## control surfaces, nacelles and skin temperature sensors
-## (heat_sensors.gd), each sensor coloured by its temperature and labelled
-## in degrees Celsius, under the test conditions. H shows or hides it.
+## The thermal survey, lower left on the HUD, below the instrument column:
+## Helga's planform with its control surfaces, nacelles and skin
+## temperature sensors (heat_sensors.gd), each sensor coloured by its
+## temperature and labelled in degrees Celsius, under the test conditions.
+## H shows or hides it.
 ##
 ## The airframe and nacelle outlines are traced at load from the aircraft's
 ## own meshes, projected straight down onto a grid, so the drawing follows
@@ -16,6 +17,12 @@ const CELL_M := 0.12 ## grid for tracing the outlines
 const SCALE_TOP_C := 3000.0 ## the colour scale's white end
 const MARGIN := 16.0
 const HEADER_LINES := 5
+## Space left between the instrument column and the panel's header.
+const COLUMN_GAP := 8.0
+
+## The HUD's instrument column, above the panel (hud.tscn). The panel keeps
+## below it.
+@export var column_path: NodePath
 
 ## Colour scale, by share of SCALE_TOP_C.
 const HEAT_COLORS := [
@@ -92,12 +99,29 @@ func attach(aircraft: Node3D) -> void:
 
 func _process(_delta: float) -> void:
 	var page := (get_parent() as Control).size if get_parent() is Control else get_viewport_rect().size
-	var height := clampf(page.y * 0.53, 300.0, 700.0)
+	# The lower half of the page, but never up into the instrument column.
+	var height := clampf(minf(page.y * 0.53, page.y - MARGIN - _column_bottom() - COLUMN_GAP), 300.0, 700.0)
 	var width := height * 0.74
 	size = Vector2(width, height)
 	position = Vector2(MARGIN, page.y - height - MARGIN)
 	if visible:
 		queue_redraw()
+
+## Where the instrument column ends with every one of its lines showing.
+## Some only show in flight (the orbital velocity, the jets), so counting
+## them all keeps the panel one size as they come and go.
+func _column_bottom() -> float:
+	var column := get_node_or_null(column_path) as BoxContainer
+	if column == null:
+		return 0.0
+	var bottom := column.position.y
+	var lines := 0
+	for child in column.get_children():
+		var line := child as Control
+		if line != null:
+			bottom += line.get_combined_minimum_size().y
+			lines += 1
+	return bottom + column.get_theme_constant("separation") * maxi(lines - 1, 0)
 
 # --- Drawing ---------------------------------------------------------------
 

@@ -160,3 +160,12 @@ func is_retracted() -> bool:
 
 func get_extension_fraction() -> float:
 	return _fraction
+
+## Up and locked at once, doors shut: for a start already flying
+## (orbit_start.gd). Before _ready the legs aren't built yet, and _ready
+## poses them from this.
+func stow_now() -> void:
+	_extended = false
+	_fraction = 0.0
+	if is_node_ready():
+		_apply_pose()
