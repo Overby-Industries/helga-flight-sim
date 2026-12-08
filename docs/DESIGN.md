@@ -755,6 +755,30 @@ The library's own figures for the case agree: holding 300 km takes 4.76 kW
 all the way round, which needs 16.4 kW of array in sunlight; Helga's gives
 24.1 kW.
 
+### Lights (`godot/scripts/aircraft_lights.gd`)
+
+On the night side nothing else lights Helga: from the chase camera it
+disappeared, as the Shuttle did without its floodlights. It now carries the
+usual lights, on positions measured from its own meshes (gear up):
+
+- navigation lights, steady: red on the left wingtip, green on the right
+  (at the tips' leading corners, x = +/-15.3 m, z = 17.2 m), white on the
+  tail (z = 23.0 m);
+- anti-collision strobes, white double flashes (60 ms, 140 ms apart, every
+  1.2 s) at the wingtips' trailing corners and the tail, while airborne;
+- red beacons on the spine just behind the cockpit and on the belly,
+  flashing once a second;
+- floodlights on the airframe: one on each fuselage shoulder shining out
+  over its wing, and one on the tail shining forward along the spine and the
+  nacelles, in warm white. In AUTO they come on in the Earth's shadow; L
+  cycles AUTO, ON and OFF, and the HUD's LIGHTS line shows which.
+
+Each lamp is a small unshaded bulb, so it shows as a point from far off,
+with a light of its own that washes the skin around it. Checked headless
+(19 checks): no strobes on the ground, the beacons once a second, 20 strobe
+flashes in 12 s airborne, the floodlights on at local midnight and off at
+noon in AUTO, and L's three modes.
+
 ### Reaction control (`src/reaction_control.h`)
 
 Above about 100 km the control surfaces have nothing to push on, so without
@@ -812,6 +836,15 @@ sun: daylight or eclipse, the time to the next sunset or sunrise, the beta
 angle and the orbit's shadowed share. While armed, an RCS line shows the
 jets' mode, the peroxide left and which jets are firing.
 
+A cue at the top of the HUD says when to use J. Where the air is too thin
+for the control surfaces (in ascent, orbit or reentry, below the jets'
+1 kPa arming pressure) the jets are what turns the aircraft: as they take
+over it says so, and that J switches them off (for 10 s); with them
+switched off there it asks for J, in amber, for as long as it lasts; and
+when the air is thick enough for the surfaces again it says they're back
+(10 s). With the jets' tank empty it says there's no way to turn until the
+air thickens.
+
 ### The flight computer and real orbits
 
 ORBIT used to give way to REENTRY whenever the aircraft sank faster than
@@ -850,9 +883,6 @@ bounce.
 
 ### Next
 
-- Lights on the aircraft. On the night side nothing lights Helga, so from
-  the chase camera it disappears (true to life: the Shuttle used
-  floodlights). Navigation lights and floodlights would bring it back.
 - The sky shader turns the stars and the planet by distance flown over R,
   where an orbit turns by distance over R + h: at 300 km its stars go round
   4.7% too fast, so the (correctly moving) sun drifts about 17 degrees

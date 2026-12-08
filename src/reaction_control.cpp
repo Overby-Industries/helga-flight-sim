@@ -271,6 +271,10 @@ Vector3 HelgaReactionControl::get_body_rates_dps() const {
     return Vector3(static_cast<real_t>(spin.x / DEG), static_cast<real_t>(-spin.y / DEG), static_cast<real_t>(-spin.z / DEG));
 }
 
+bool HelgaReactionControl::is_needed() const {
+    return in_rcs_phase() && dynamic_pressure_pa < arm_dynamic_pressure_pa;
+}
+
 String HelgaReactionControl::get_mode_name() const {
     if (!enabled) {
         return "OFF";
@@ -312,6 +316,7 @@ void HelgaReactionControl::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_enabled"), &HelgaReactionControl::get_enabled);
     ClassDB::bind_method(D_METHOD("set_enabled", "value"), &HelgaReactionControl::set_enabled);
     ClassDB::bind_method(D_METHOD("is_armed"), &HelgaReactionControl::is_armed);
+    ClassDB::bind_method(D_METHOD("is_needed"), &HelgaReactionControl::is_needed);
     ClassDB::bind_method(D_METHOD("get_mode_name"), &HelgaReactionControl::get_mode_name);
     ClassDB::bind_method(D_METHOD("get_firing_text"), &HelgaReactionControl::get_firing_text);
     ClassDB::bind_method(D_METHOD("get_firing", "axis"), &HelgaReactionControl::get_firing);

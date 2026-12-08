@@ -136,7 +136,10 @@ full back stick raises the nose only a couple of degrees at that speed.
 Above about 100 km the control surfaces have nothing to push on, and the
 reaction jets take over from the same stick (in ascent, orbit and reentry,
 below about 1 kPa of dynamic pressure): the stick sets a turn rate, and
-letting go holds the attitude. The ball to the right of the attitude
+letting go holds the attitude. A cue at the top of the HUD says when: it
+tells you as the jets take over (J switches them off), asks for J if
+they're off where you need them, and says when the air is thick enough for
+the control surfaces again. The ball to the right of the attitude
 indicator reads true in any attitude, with the green marker where you're
 going. The flight computer reads ORBIT once you're above 100 km, level, at
 90% of orbital speed or more; the HUD then shows the orbit (apoapsis,
@@ -145,7 +148,10 @@ keeping points the nose prograde and holds the orbit against drag with the
 ABEP units, on the solar array and the battery; opening the throttle hands
 the engines back to you. The SUN line counts down to the next sunset or
 sunrise: in the Earth's shadow the array gives nothing, and station keeping
-runs on the battery until the sun comes up over the limb. The battery is
+runs on the battery until the sun comes up over the limb. At night the
+floodlights come on to light Helga up (**L** switches them between AUTO, ON
+and OFF), with red and green navigation lights at the wingtips, strobes and
+beacons. The battery is
 the heat shield's ionic liquid, so station keeping leaves the last fifth of
 it for reentry: the IL BATT line turns amber below that.
 
@@ -162,7 +168,8 @@ and you're descending, the flight computer starts the reentry.
 
 Keys: **F** flaps (up, takeoff, landing), **G** gear, **C** camera,
 **T** radio (call, or read back), **H** skin temperature panel, **O**
-autopilot, **K** station keeping, **J** reaction jets (RCS), **R** record,
+autopilot, **K** station keeping, **J** reaction jets (RCS), **L**
+floodlights, **R** record,
 **P** replay, **F12** joystick debug, **Esc** menu. Another joystick or gamepad flies pitch,
 roll and yaw from its first three axes.
 
