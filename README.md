@@ -1,6 +1,6 @@
 # Project Helga (working title)
 
-[![Version](https://img.shields.io/badge/Version-1.0.10--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
+[![Version](https://img.shields.io/badge/Version-1.0.11--Alpha-blue?style=for-the-badge&logo=github)](https://github.com/Overby-Industries/helga-flight-sim/releases)
 [![Play on itch.io](https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio)](https://overby-industries.itch.io/project-helga-ssto-44-starlifter-ii-flight-simulator)
 
 A large, deep **aerospace flight simulator** built around Overby
@@ -95,10 +95,15 @@ speed a Kepler orbit (a 300 km one keeps its 90.4 minute period), the air
 thins into the 1976 standard's thermosphere and brings an orbit down at the
 rate Overby Industries' ABEP Ion Propulsion Simulator gives, the ABEP units
 become air-breathing ion thrusters that can hold it up (station keeping,
-with that simulator's own flight modes, solar array and battery), and
+with that simulator's own flight modes, a solar array, and the heat
+shield's ionic-liquid tank as the battery), and
 X-15-style hydrogen-peroxide reaction jets turn the aircraft above the air.
 A six-degree-of-freedom attitude ball sits beside the attitude indicator.
-There's no day and night yet: the sun stays where it is.
+In orbit there's day and night: the sun is fixed among the stars, so it
+rises and sets once round each orbit, and in the Earth's shadow the solar
+array gives nothing and the battery (the ionic liquid of the heat shield,
+in its tank near the bottom of the airframe) carries the aircraft until
+sunrise.
 
 ## Playing the download
 
@@ -138,9 +143,14 @@ going. The flight computer reads ORBIT once you're above 100 km, level, at
 periapsis, period) and station keeping. With the throttle at idle, station
 keeping points the nose prograde and holds the orbit against drag with the
 ABEP units, on the solar array and the battery; opening the throttle hands
-the engines back to you. To come home, turn retrograde and burn: once the
-periapsis is below 120 km and you're descending, the flight computer starts
-the reentry.
+the engines back to you. The SUN line counts down to the next sunset or
+sunrise: in the Earth's shadow the array gives nothing, and station keeping
+runs on the battery until the sun comes up over the limb. The battery is
+the heat shield's ionic liquid, so station keeping leaves the last fifth of
+it for reentry: the IL BATT line turns amber below that.
+
+To come home, turn retrograde and burn: once the periapsis is below 120 km
+and you're descending, the flight computer starts the reentry.
 
 | Control | T.16000M FCS and TWCS | Keyboard |
 |---|---|---|
