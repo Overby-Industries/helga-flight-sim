@@ -39,6 +39,13 @@ var gravity: HelgaGravity
 var station_keeping: HelgaStationKeeping
 var reaction_control: HelgaReactionControl
 var sun: HelgaSun
+var lights: HelgaAircraftLights
+
+## The cue to use J (_update_jets_cue): how long the jets have been armed,
+## and since the air thickened enough for the surfaces again.
+const JETS_CUE_S := 10.0
+var _jets_armed_s := 0.0
+var _surfaces_back_s := INF
 var autopilot: HelgaAutopilot
 
 ## States where the reentry corridor instruments are relevant -- see
@@ -70,6 +77,8 @@ func _ready() -> void:
 	station_keeping = get_node_or_null(station_keeping_path) as HelgaStationKeeping
 	reaction_control = get_node_or_null(reaction_control_path) as HelgaReactionControl
 	sun = get_node_or_null(sun_path) as HelgaSun
+	if aircraft != null:
+		lights = aircraft.get_node_or_null("Lights") as HelgaAircraftLights
 	autopilot = get_node_or_null(autopilot_path) as HelgaAutopilot
 	comms_controller = get_node_or_null(comms_controller_path) as HelgaCommsController
 	floating_origin = get_node_or_null(floating_origin_path) as HelgaFloatingOrigin
@@ -160,6 +169,10 @@ func _process(_delta: float) -> void:
 			var reached := target > 0.0 and horizontal_speed >= 0.9 * target
 			%OrbitalVelocityLabel.modulate = Color(0.4, 1.0, 0.55, 1) if reached else Color(1.0, 0.85, 0.3, 1)
 			_update_orbit_panel()
+
+	if lights != null:
+		%LightsLabel.text = lights.status_text()
+	_update_jets_cue(_delta)
 
 	# The reaction jets (src/reaction_control.h), shown while they're armed:
 	# their mode, the propellant left and which jets are firing.
@@ -287,6 +300,39 @@ static func force_text(newtons: float) -> String:
 	if size >= 1.0:
 		return "%6.2f N" % newtons
 	return "%6.1f mN" % (newtons * 1000.0)
+
+## When to use J. Where the air is too thin for the control surfaces (in
+## ascent, orbit or reentry, below the reaction jets' arming pressure) the
+## jets are what turns the aircraft: with them switched off, the cue asks
+## for J; as they take over, it says the stick now flies them and J switches
+## them off; and when the air is thick enough again, that the surfaces are
+## back.
+func _update_jets_cue(delta: float) -> void:
+	var cue := ""
+	var colour := Color(0.4, 1.0, 0.55, 1)
+	if reaction_control != null:
+		var needed := reaction_control.is_needed()
+		var armed := reaction_control.is_armed()
+		if armed:
+			_jets_armed_s += delta
+			_surfaces_back_s = INF
+		elif _jets_armed_s > 0.0:
+			_jets_armed_s = 0.0
+			_surfaces_back_s = 0.0 if not needed else INF
+		else:
+			_surfaces_back_s += delta
+		if needed and reaction_control.get_mode_name() == "EMPTY":
+			cue = "REACTION JETS EMPTY: NO WAY TO TURN UNTIL THE AIR THICKENS"
+			colour = Color(1.0, 0.3, 0.2, 1)
+		elif needed and not reaction_control.enabled:
+			cue = "AIR TOO THIN FOR THE CONTROL SURFACES: PRESS J FOR THE REACTION JETS"
+			colour = Color(1.0, 0.75, 0.3, 1)
+		elif armed and _jets_armed_s < JETS_CUE_S:
+			cue = "REACTION JETS ON: THE STICK FLIES THEM   (J SWITCHES THEM OFF)"
+		elif _surfaces_back_s < JETS_CUE_S:
+			cue = "AIR THICK ENOUGH: CONTROL SURFACES BACK, REACTION JETS STANDING BY"
+	%JetsCueLabel.text = cue
+	%JetsCueLabel.modulate = colour
 
 ## Pointing nearly straight up or down, the heading has no meaning, so the
 ## last one is kept.

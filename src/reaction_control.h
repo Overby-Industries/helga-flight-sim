@@ -145,6 +145,10 @@ public:
     bool get_enabled() const { return enabled; }
     void set_enabled(bool v) { enabled = v; }
     bool is_armed() const { return armed; }
+    // Whether the air is too thin for the control surfaces in a flight phase
+    // where the jets work (ASCENT, ORBIT, reentry): when they would be armed
+    // if switched on. For the HUD's cue to use J.
+    bool is_needed() const;
     // OFF, STANDBY (not armed), RATE (stick), NULL (rates to zero), HOLD,
     // PROGRADE (station keeping's hold) or EMPTY.
     String get_mode_name() const;
