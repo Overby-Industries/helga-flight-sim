@@ -30,3 +30,14 @@ jolt_physics_3d/limits/max_linear_velocity=12000.0
 [threading]
 
 worker_pool/max_threads=1
+
+[shader_globals]
+
+planet_world_offset={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+planet_sun_direction={
+"type": "vec3",
+"value": Vector3(0.518704, 0.50262, 0.691606)
+}

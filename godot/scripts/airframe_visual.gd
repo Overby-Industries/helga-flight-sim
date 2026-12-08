@@ -41,6 +41,11 @@ func _ready() -> void:
 			(instance as Node3D).position = model_offset
 		procedural_airframe.visible = false
 		_cap_wing_roots(instance)
+		# Every skin but the hull, which HelgaWindscreens paints with the
+		# window cut-outs, wears the livery (HelgaLivery).
+		for mesh in instance.find_children("*", "MeshInstance3D", true, false):
+			if mesh.name != "Body":
+				mesh.add_to_group(HelgaLivery.SKIN_GROUP)
 
 ## The XFLR5 wing export is open at each root, which leaves a slot above
 ## the body skin that looks straight into the hull (and the wheel wells).

@@ -2,12 +2,22 @@
 
 ## Vision
 
-A small, focused **flight simulator**, not a rocket-part sandbox: one
-real vehicle -- Overby Industries' Starlifter II ("Project Helga") --
-flown by the player as a test pilot through its full envelope, with
-true-to-life flight dynamics as the entire point. Think DCS-level
-fidelity (real lift/drag/AoA, stall, spin, no arcade shortcuts) applied
-to a hypersonic SSTO instead of a jet fighter.
+A large, deep **aerospace flight simulator**, built to scale, not a
+rocket-part sandbox: one real vehicle -- Overby Industries' Starlifter II
+("Project Helga") -- flown by the player as its test pilot through the
+whole envelope, from the runway through hypersonic flight to orbit and
+back. Think DCS-level fidelity (real lift/drag/AoA, stall, spin, no
+arcade shortcuts) applied to a hypersonic SSTO instead of a jet fighter,
+with orbital mechanics, a planet-scale world and high-quality graphics to
+match. Every flight is a test: instrument it, measure it, change the
+aircraft from what the numbers say, and fly it again.
+
+Big on purpose. This used to say small and lightweight, like Asteroid
+Miner. Orbital flight mechanics make the sim complex in itself, so since
+2026-12-08 it's meant to grow into a large, beautiful project: superb
+flying and high-quality graphics, both measured, the flying against
+reference aircraft (the SR-71, the X-15, the Shuttle) and the visuals
+against photographs.
 
 Canon for the vehicle itself lives on the public site, not in this
 repo -- treat these as source material:
@@ -50,11 +60,10 @@ A single sortie, playable start to finish in one sitting:
    into the hypersonic upper-atmosphere transition, propulsion
    handoff from ABEP-dominant to MHD-Lorentz-boost-dominant per the
    real propulsion phase table.
-5. **Orbital insertion & brief LEO ops** -- level off, insertion burn,
-   a short on-orbit segment. This is a prototype test program, not a
-   mission arc -- LEO ops are brief and may include simple data-
-   collection objectives (station-keeping, a sensor pass) rather than
-   cargo/mining tasks.
+5. **Orbital insertion & LEO ops** -- level off, insertion burn, then
+   orbital flight for real: orbital mechanics, station keeping against
+   the thin air's drag with Helga's ABEP units, and test objectives
+   (station-keeping, a sensor pass) rather than cargo/mining tasks.
 6. **Reentry & aerobraking** -- the centerpiece (see below).
 7. **Approach & landing** -- comms-cleared approach, possibly through
    dynamic weather, to a conventional runway landing.
@@ -177,21 +186,78 @@ simplified guessing game:
   skin "recipes" reproduce identically here. This is a texturing tool,
   not a renderer -- it doesn't by itself deliver the "top-tier
   graphics" bar.
-- **Dynamic weather and top-tier visuals are separate, additional
-  work**: volumetric clouds/atmosphere for the terminal-area weather
-  the approach/landing comms should react to, and a proper re-entry
-  plasma/heating visual treatment for the aerobraking sequence. Plan
-  on Godot's Forward+ renderer, volumetric fog/sky, and custom shaders
-  for these -- not something the ported procedural-texture tool
-  covers.
-- **Weather for now is clear VFR** (`HelgaAtmosphere`): distance haze
-  with `visibility_m` set to 70 km (a few thousand meters would make it
-  IFR), kept off the sky so the horizon shows. There are no cloud layers.
-  Past the 7 km near grid, `HelgaTerrain` draws coarse, visual-only
-  ground out to about 38 km, with a vertex at every 800 m chunk corner and
-  along the near grid's edge, so no gaps open. It is rebuilt as the grid
-  moves, about 3 ms each time in the release build. The cameras draw to
-  90 km, and the stars sit at 70 km, behind all terrain.
+- **High-quality graphics are core work now**, in custom shaders on
+  Godot's Forward+ renderer: the planet and sky (below) came first. Still
+  to come: volumetric clouds and dynamic weather for the terminal area
+  (which the approach/landing comms should react to), reentry plasma and
+  heating glow for the aerobraking sequence, day and night.
+- **The planet and the sky** (`godot/shaders/planet_sky.gdshader` and
+  `planet.gdshaderinc`, set up by `HelgaAtmosphere`): the sky is a shader
+  that casts a ray from the camera for every pixel. The planet is a sphere
+  of Earth's radius with its surface at y = 0 under the camera, so the
+  horizon dips and curves with altitude (7 degrees down at 50 km, 20 at
+  400 km) and from orbit the planet is a ball with a thin blue limb. Rays
+  that reach it see the ground, the sea (with the sun's glint) and the
+  clouds through the air; rays that miss it see the sky's scattered light,
+  then the sun's disc and the stars, which therefore only ever show where
+  the planet isn't.
+- **The atmosphere**: single scattering by the air (Rayleigh) and haze
+  (Mie), with exponential density (scale heights 8 km and 1.2 km), Earth's
+  scattering coefficients, and the sunlight's path through the air from
+  the Chapman function, so the sky darkens to black with altitude and long
+  paths redden the light. Light scattered more than once is stood in for
+  by brightening the scattered light by half. White balance follows the
+  camera's altitude: the sunlight reaching the camera comes out white,
+  matching the scene's white DirectionalLight3D, so on the runway the sun
+  is a little yellow next to the sky, and from orbit the haze is pale blue
+  over slightly warm ground. Sea-level visibility works out at about
+  125 km, a clear day.
+- **The ground's look** (`ground_albedo`): one map, shared by the planet
+  and the terrain. Sea with a lighter shelf off the coasts, ice caps past
+  about 60 degrees, deserts in the subtropical belts, grassland, farmland
+  and woods in a patchwork, mountain ranges. It's laid out on the sim's
+  flat world plane in true world metres (the floating origin passes its
+  offset to the shaders as the global shader parameter
+  `planet_world_offset`) and wrapped around the planet. Every pattern
+  repeats after one circumference (40,030 km), so flying all the way
+  round comes back over the same ground. The airfield sits at 35 degrees
+  north, inland on a continent a few thousand kilometres across. Clouds
+  appear on the far ground from 12 km up (fully by 30 km); near the
+  airfield the weather stays clear VFR.
+- **Terrain and planet together**: `HelgaTerrain` (relief and collision
+  out to about 38 km, rebuilt as the grid moves, about 3 ms each time in
+  the release build) draws with `terrain.gdshader`, which colours and
+  hazes the ground exactly as the sky's planet does just beyond it, so
+  there's no seam. Above 20 km it blends into the planet as the sky draws
+  it, matching by 29 km, and hides at 30 km. The terrain alone covers the
+  airfield: the flat 4 km ground plane that sat on top of it (and
+  coincided with it, at y = 0) is gone. The sea lies flat in looks only:
+  the collision terrain doesn't know about the sea yet.
+- **Haze on everything else** (the aircraft, the airfield's buildings and
+  markings): Godot's fog with aerial perspective, so its colour comes from
+  the sky behind each object, and its density is the air's average between
+  the camera's altitude and the ground, so it thins out as Helga climbs.
+- **Stars** (in the sky shader): two layers of points on a cube-face grid,
+  thousands in all, mostly faint, a few bright, tinted from bluish to
+  orange, and a faint Milky Way. Each is a point about a pixel across at
+  any zoom. A bright sky washes them out, so they appear from about 25 km
+  up. The sky turns overhead as the aircraft travels round the planet, one
+  turn per circumference, as in orbit.
+- **The sun** stays where the scene's light is (30 degrees up, to the
+  north-east) relative to the aircraft wherever it flies: no day and night
+  yet. Fixing it in space would bring sunsets and eclipses in orbit.
+- **Cost**: on the development laptop's Intel Iris Xe at 1920x1200, 102 to
+  114 FPS with vsync off from the runway to orbit, the same as the old flat
+  sky (100 to 112). Two things got it there from a first 39 to 57:
+  - the sky's costly part (20 samples of the air per pixel, the ground and
+    clouds) runs in a half-resolution pass, and the full-resolution pass
+    only adds the sun's disc and the stars, so those stay sharp;
+  - the terrain works its colour, haze and sunlight out per vertex (every
+    200 m near the aircraft, 800 m beyond), as its height colours always
+    were. Per pixel, its two ground-colour lookups cost about 8 ms a frame.
+  The reflection and ambient cubemap (256 per face, redrawn every frame
+  because the sky moves with the camera) takes 8 samples, three octaves
+  of ground, and no clouds, glint, sun's disc or stars.
 - **Airframe visual pipeline**: the SSTO-44's hull started as a
   procedural C++ mesh (`HelgaAirframe`, see `src/airframe.h`) as a
   functional placeholder, but true visual realism (smooth compound
@@ -281,6 +347,20 @@ simplified guessing game:
   centre line and 1.85 m up, looks straight ahead through the left window
   and out of the right one across the centre. The outline's numbers are
   exported properties. No panel or seats yet.
+- **Livery** (`godot/shaders/livery.gdshaderinc`, `livery.gd`), after
+  the Space Shuttle orbiter's thermal protection, and it matches where the
+  heat sensors find the skin hottest. White on top: quilted blankets, with
+  white tiles along the forward fuselage's sides. Black tiles underneath,
+  up to a chine line along the fuselage that sweeps up over the chin, and
+  over the top of the wing for 1.6 m behind its leading edge. Dark grey
+  carbon-carbon on the nose cap and along the leading edges. Black tiles
+  frame both windows. It's procedural and worked out in aircraft space, so
+  it needs no UV maps and follows the model if it changes. Each moving
+  panel is laid out from its rest pose (a stowed control surface, a closed
+  gear door), so the pattern rides with it when it moves. Tile joints fade
+  where a tile is only a few pixels across, so they never shimmer. The
+  nacelles' cowls and pylons wear it; inlets, coils and nozzles stay bare
+  metal.
 - **Control surfaces** (`control_surfaces.gd`, after the pilot's sketch):
   cut from the wing at load, so they sit flush when stowed. Clamshell
   flaperons outboard of the nacelles do roll (25 degrees at full stick),
@@ -492,7 +572,7 @@ changes.
 - **Panel** (`heat_panel.gd`, lower left on the HUD; H shows or hides
   it): Helga's planform, nose up, with the control surfaces and nacelles,
   and each sensor as a dot (a diamond for the underside) coloured on a
-  0-2000 C scale and labelled in degrees Celsius; it rings amber at 90%
+  0-3000 C scale and labelled in degrees Celsius; it rings amber at 90%
   of a sensor's limit and flashes red past it. The control surfaces show
   their deflection in degrees and take their sensor's colour, the slats
   light up when out and the spoilers when raised. Above it: Mach, dynamic
@@ -612,14 +692,20 @@ changes.
   over a replayed flight and capture the result (e.g. with OBS) without
   the replay itself caring what's being looked at.
 
-## Scope discipline
+## Scope and ambition
 
-Small and shippable, on purpose:
-- One vehicle, one flight model, one mission shape (preflight -> taxi
-  -> depart -> ascend -> brief LEO ops -> reenter/aerobrake -> approach
-  -> land -> debrief).
-- Comms are a curated phrase set, not a full ATC sim.
-- LEO ops and data collection are brief flavor, not a mission-design
-  surface of their own.
-- Resist scope creep back toward assembly, economy, or multi-vehicle
-  play until this core loop is built and fun.
+Big, complex and beautiful, on purpose (since 2026-12-08; this section
+used to read "small and shippable"):
+- One vehicle, flown by its test pilot through the whole envelope:
+  preflight -> taxi -> depart -> climb -> hypersonic ascent -> orbit ->
+  reenter/aerobrake -> approach -> land -> debrief. Each flight is a test
+  whose results drive engineering changes to the aircraft.
+- Orbital flight is real flight: orbital mechanics, station keeping with
+  Helga's ABEP units (drawing on Overby Industries' ABEP Ion Propulsion
+  Simulator), day and night, and reentry as the centrepiece.
+- High-quality graphics and superb flying are both goals, and both are
+  measured: the flying against reference aircraft, the visuals against
+  photographs.
+- The size goes into depth, not breadth: comms stay a curated phrase
+  set rather than a full ATC sim, and assembly, economy and multi-vehicle
+  play stay out (see "What we cut from the original pitch").

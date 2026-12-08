@@ -302,6 +302,8 @@ func _build_surface(surface: Surface, pieces: Array, skin: Array) -> void:
 	for i in leaf_count:
 		var leaf := Node3D.new()
 		leaf.name = surface.name if leaf_count == 1 else surface.name + ("Upper" if i == 0 else "Lower")
+		# Stowed: where the livery is laid out (HelgaLivery).
+		leaf.set_meta(HelgaLivery.REST_META, Transform3D(Basis(), surface.pivot))
 		add_child(leaf)
 		surface.leaves.append(leaf)
 		tools.append({})
@@ -331,6 +333,7 @@ func _build_surface(surface: Surface, pieces: Array, skin: Array) -> void:
 			var part := MeshInstance3D.new()
 			part.mesh = tools[i][material].commit()
 			part.material_override = _two_sided(material)
+			part.add_to_group(HelgaLivery.SKIN_GROUP)
 			surface.leaves[i].add_child(part)
 
 	var inner := HelgaMeshShapes.material(Color(0.24, 0.26, 0.32), 0.4, 0.6)

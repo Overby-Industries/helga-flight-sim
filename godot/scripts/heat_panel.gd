@@ -13,7 +13,7 @@ extends Control
 
 const TOGGLE_KEY := KEY_H
 const CELL_M := 0.12 ## grid for tracing the outlines
-const SCALE_TOP_C := 2000.0 ## the colour scale's white end
+const SCALE_TOP_C := 3000.0 ## the colour scale's white end
 const MARGIN := 16.0
 const HEADER_LINES := 5
 
@@ -248,7 +248,7 @@ func _draw_scale(font: Font, small: int, y: float) -> void:
 	for i in steps:
 		var t := float(i) / steps
 		draw_rect(Rect2(bar.position + Vector2(bar.size.x * t, 0.0), Vector2(bar.size.x / steps + 0.5, bar.size.y)), heat_color(t * SCALE_TOP_C))
-	for c in [0, 500, 1000, 1500, 2000]:
+	for c in [0, 500, 1000, 1500, 2000, 2500, 3000]:
 		var text := str(c)
 		var x: float = bar.position.x + bar.size.x * c / SCALE_TOP_C
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x

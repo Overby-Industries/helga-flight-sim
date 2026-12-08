@@ -1,4 +1,4 @@
-[gd_scene load_steps=31 format=3]
+[gd_scene load_steps=32 format=3]
 
 [ext_resource type="Script" path="res://scripts/aircraft_control.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2"]
@@ -25,6 +25,8 @@
 [ext_resource type="Script" path="res://scripts/airport.gd" id="23"]
 [ext_resource type="Script" path="res://scripts/ground_handling.gd" id="24"]
 [ext_resource type="Script" path="res://scripts/heat_sensors.gd" id="25"]
+[ext_resource type="Shader" path="res://shaders/terrain.gdshader" id="26"]
+[ext_resource type="Script" path="res://scripts/livery.gd" id="27"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_airframe"]
 points = PackedVector3Array(0, -0.6, -18.3, -1.2, -1.15, -15, 1.2, -1.15, -15, -2.5, -1.15, -6, 2.5, -1.15, -6, -2.8, -1.15, 17, 2.8, -1.15, 17, -1.5, -1.2, 19.2, 1.5, -1.2, 19.2, 0, -0.78, 22.9, 0, 1.2, -16, -2, 2.8, -8, 2, 2.8, -8, -3, 1, 6, 3, 1, 6, -2.8, 0, 17, 2.8, 0, 17, 0, 0, 22.9)
@@ -38,11 +40,8 @@ radius = 0.515
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_gear_rolling"]
 friction = 0.02
 
-[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
-size = Vector2(4000, 4000)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
-albedo_color = Color(0.3, 0.45, 0.28, 1)
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_terrain"]
+shader = ExtResource("26")
 
 [node name="Main" type="Node3D"]
 
@@ -52,15 +51,13 @@ shadow_enabled = true
 
 [node name="Atmosphere" type="HelgaAtmosphere" parent="."]
 follow_target_path = NodePath("../HelgaAircraft")
+sun_path = NodePath("../DirectionalLight3D")
 
 [node name="Terrain" type="HelgaTerrain" parent="."]
 follow_target_path = NodePath("../HelgaAircraft")
+terrain_material = SubResource("ShaderMaterial_terrain")
 
 [node name="Ground" type="Node3D" parent="."]
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
-mesh = SubResource("PlaneMesh_ground")
-surface_material_override/0 = SubResource("StandardMaterial3D_ground")
 
 [node name="Runway" type="MeshInstance3D" parent="Ground"]
 script = ExtResource("21")
@@ -214,6 +211,9 @@ airframe_path = NodePath("../Visual")
 script = ExtResource("20")
 airframe_path = NodePath("../Visual")
 aerodynamics_path = NodePath("../Aerodynamics")
+
+[node name="Livery" type="Node" parent="HelgaAircraft"]
+script = ExtResource("27")
 
 [node name="HeatSensors" type="Node" parent="HelgaAircraft"]
 script = ExtResource("25")

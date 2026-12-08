@@ -257,6 +257,8 @@ func _build_doors() -> void:
 		var door := Node3D.new()
 		door.name = "DoorLeft" if side == 0 else "DoorRight"
 		door.position = origin
+		# Closed: where the livery is laid out (HelgaLivery).
+		door.set_meta(HelgaLivery.REST_META, Transform3D(Basis(), origin))
 		add_child(door)
 		_doors.append(door)
 		_door_axes.append((far - origin).normalized())
@@ -280,6 +282,7 @@ func _build_doors() -> void:
 			var mi := MeshInstance3D.new()
 			mi.mesh = tools[mat].commit()
 			mi.material_override = mat
+			mi.add_to_group(HelgaLivery.SKIN_GROUP)
 			door.add_child(mi)
 
 		for fz in [0.25, 0.75]:

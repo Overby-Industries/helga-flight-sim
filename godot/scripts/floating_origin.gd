@@ -22,6 +22,10 @@ extends Node
 
 ## Shifts are whole terrain tiles, which 32-bit floats hold exactly.
 const SNAP_M := 800.0
+## The planet's ground and clouds repeat every circumference
+## (godot/shaders/planet.gdshaderinc), so the offset the shaders get wraps
+## there and stays small enough for 32-bit floats.
+const PLANET_CIRCUMFERENCE_M := 40030173.6
 
 var offset_x: float = 0.0
 var offset_z: float = 0.0
@@ -37,6 +41,7 @@ func _ready() -> void:
 		var node := get_node_or_null(path) as Node3D
 		if node != null:
 			_world_nodes.append(node)
+	_publish()
 
 func _physics_process(_delta: float) -> void:
 	if _aircraft == null:
@@ -54,6 +59,13 @@ func shift(by: Vector3) -> void:
 		_terrain.call("shift_origin", by)
 	offset_x -= by.x
 	offset_z -= by.z
+	_publish()
+
+## Tells the planet's shaders (the sky and the terrain) where the scene is
+## on the planet's map.
+func _publish() -> void:
+	RenderingServer.global_shader_parameter_set("planet_world_offset",
+			Vector2(fposmod(offset_x, PLANET_CIRCUMFERENCE_M), fposmod(offset_z, PLANET_CIRCUMFERENCE_M)))
 
 func to_world(scene_position: Vector3) -> Vector3:
 	return Vector3(scene_position.x + offset_x, scene_position.y, scene_position.z + offset_z)
