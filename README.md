@@ -119,8 +119,14 @@ checklist, then press **T** to call Ground and **T** again to read back
 the taxi clearance. Taxi along taxiway Alpha to the Alpha 1 holding
 position at the end of Runway 27, steering with the stick twist (or
 A/D), and stop short of the yellow hold-short lines with the brakes (the
-trigger, or B). Call Tower with **T**, read back the takeoff clearance,
-line up, throttle up, and ease back at about 110-130 m/s. Retract the
+trigger, or B). Report holding short to Tower with **T**. With final
+clear, Tower clears you for takeoff straight away. Read the clearance
+back with **T**, then line up, throttle up, and ease back at about
+110-130 m/s. A readback you skip lapses after 20 s, so it never blocks
+the next call: when a call is due, T makes it. Holding short at Alpha 2
+gets you an intersection
+departure. Alpha 3 to 5 leave too little runway, and Tower sends you on
+to Alpha 1. Retract the
 flaps after takeoff: with takeoff flaps out the aircraft tops out near
 225 m/s, with landing flaps near 170, and with the stick let go the nose
 keeps rising until it loops.

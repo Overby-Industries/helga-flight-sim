@@ -151,11 +151,24 @@ simplified guessing game:
 - **The departure** (`comms_controller.gd`) runs as at a towered field.
   Parked at stand 1 with the preflight checklist done, the pilot calls
   Ground (T) and is cleared to Runway 27 via Alpha and Alpha 1, to hold
-  short. Stopped at the Alpha 1 holding position, the pilot calls Tower
-  ready for departure (T) and is cleared for takeoff. Each clearance is
-  read back with T. If the pilot doesn't call, Ground clears the taxi once
-  the aircraft moves, and Tower the takeoff once it rolls onto the runway
-  or opens up to takeoff power, so the exchange can't get stuck.
+  short. Stopped at the holding position, the pilot reports holding short,
+  ready for departure (T). With final clear (the sim has no other
+  traffic, so it always is), Tower clears the takeoff at once. Holding
+  short at another connector, Tower clears an intersection departure where
+  at least 1,500 m of Runway 27 is left ahead (Alpha 2, with 2,200 m). At
+  Alpha 3 to 5 it sends Helga on to Alpha 1. Helga lifts off about 730 m
+  down the runway. Each clearance is read back with T. If the pilot
+  doesn't call, Ground clears the taxi once the aircraft moves, and Tower
+  the takeoff once it rolls onto the runway or opens up to takeoff power,
+  so the exchange can't get stuck.
+- **A readback is made at once, or lapses.** A readback still owed 20 s
+  after its clearance lapses as soon as a call falls due (ready for
+  departure, or final), and T makes the call. Until 2026-12-08, holding
+  short with Ground's taxi clearance never read back, T sent that
+  readback instead. "... hold short Runway 27, Helga" sounds like the
+  report, so the pilot waited, and Tower never answered. A fresh readback
+  still comes first, as when Approach's instruction arrives with Helga
+  already on final.
 - **The arrival**: entering the approach, Approach says to expect the ILS
   Runway 27. Lined up inbound on the final approach course (inside the
   glideslope's 8 degree sector, tracking within 30 degrees of 270) and
