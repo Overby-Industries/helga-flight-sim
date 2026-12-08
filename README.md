@@ -204,7 +204,9 @@ text-to-speech voices.
 ## Releasing
 
 `powershell -File godot/deploy_to_itch.ps1` rebuilds the release
-GDExtension, exports with Godot 4.7.2, checks that the exported game
-starts cleanly, publishes it to itch.io with butler and syncs the version
-number. Add `-ExportOnly` to build and check without publishing. The
+GDExtension, stamps the version this build will get (1.0.N, where N is
+the itch.io build number), exports with Godot 4.7.2, checks that the
+exported game starts cleanly, then publishes it to itch.io with butler
+and checks that itch.io gave it that number. Add `-ExportOnly` to build
+and check without publishing; that leaves the version alone. The
 requirements are listed at the top of the script.
