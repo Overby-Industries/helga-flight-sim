@@ -34,6 +34,22 @@ extends Node
 ## clears the landing; without the call, Tower clears it anyway by
 ## SHORT_FINAL_M out. After landing, Ground sends Helga back to stand 1.
 ##
+## ATIS (the radio menu) carries the information letter and the altimeter
+## setting. A pilot who has listened says "with information Alpha" calling
+## Ground; otherwise Ground gives the setting with the taxi clearance.
+## Approach gives it again on the way home, and taking off with the
+## altimeter (altimeter.gd) not set is a violation.
+##
+## Each position has its own frequency, controller and voice pitch
+## (STATIONS); the people sit in the tower (control_tower.gd). Beyond the
+## departure and arrival, ATC watches the flight: it warns of taxiing too
+## fast, a gear-up or low final, and records violations (rolling onto the
+## runway, taking off or landing without having called), which flight-test
+## missions mark down. In orbit, Overby Control takes over, with sunset,
+## sunrise and battery calls and the radio blackout of the entry. The radio
+## menu (radio_menu.gd, Tab) offers airfield information, radio checks,
+## position and vectors, emergencies and "say again".
+##
 ## STATE_HOLDING_PATTERN and STATE_DIVERT are deliberately not wired to
 ## an automatic trigger here -- those represent ATC issuing a hold/
 ## diversion for its own reasons (traffic, weather), which this sim
@@ -49,6 +65,23 @@ extends Node
 @export var preflight_checklist_path: NodePath
 
 const MAX_LOG_LINES := 6
+const ATIS_LETTER := "Alpha"
+## Who is on each frequency. The pitch tells their voices apart.
+const STATIONS := {
+	"ATIS": {"frequency": "127.85", "controller": "recorded", "pitch": 1.1},
+	"GROUND": {"frequency": "121.9", "controller": "R. Okafor", "pitch": 0.92},
+	"TOWER": {"frequency": "118.3", "controller": "M. Lindqvist", "pitch": 1.0},
+	"DEPARTURE": {"frequency": "124.35", "controller": "J. Alvarez", "pitch": 1.08},
+	"APPROACH": {"frequency": "119.2", "controller": "S. Haddad", "pitch": 0.96},
+	"CONTROL": {"frequency": "259.7", "controller": "K. Tanaka", "pitch": 0.85},
+}
+## Taxi faster than this, off the runway, draws a call from Ground.
+const TAXI_LIMIT_MS := 18.0
+const GEAR_CHECK_M := 2500.0
+const LOW_ALERT_DEG := 0.7 ## below the glide path
+## Plasma blackout begins and ends at these shares of the heat limit.
+const BLACKOUT_ON := 0.25
+const BLACKOUT_OFF := 0.15
 const READBACK_KEY := KEY_T
 ## The connector Ground sends departures to, and how slow counts as holding
 ## short.
@@ -105,6 +138,7 @@ var voice: HelgaRadioVoice
 var aircraft: RigidBody3D
 var floating_origin: HelgaFloatingOrigin
 var checklist: HelgaPreflightChecklist
+var altimeter: HelgaAltimeter
 var log_lines: Array[String] = []
 var pending_readback: String = ""
 var pending_station: String = ""
@@ -112,6 +146,14 @@ var pending_station: String = ""
 var taxi_cleared := false
 var takeoff_cleared := false
 var landing_cleared := false
+var emergency := false
+var blackout := false
+var has_atis := false
+## Rules broken, in plain words; missions mark these down.
+var violations: Array[String] = []
+var readbacks_missed := 0
+## The clearances the pilot asked for by radio ("taxi", "takeoff", "landing").
+var pilot_calls: Array[String] = []
 
 var _returning := false ## landed, and taxiing back in
 var _request: Dictionary = {} ## the call the pilot can make with T right now
@@ -119,6 +161,15 @@ var _was_on_runway := false
 var _sent_on_from := "" ## the connector Tower sent Helga on from: too little runway left there
 var _clock := 0.0 ## seconds of flight
 var _readback_asked_at := 0.0 ## _clock when the pending readback was asked for
+var _last_call: Dictionary = {} ## the controller's last words, for "say again"
+var _fast_s := 0.0
+var _taxi_warned_at := -INF
+var _low_warned_at := -INF
+var _gear_warned := false
+var _flew := false
+var _was_sunlit := true
+var _battery_warned := false
+var _greeted := false
 
 # HelgaFlightComputer state (int) -> {station, line, readback}. "readback"
 # is "" where a plain instruction doesn't call for one (flavor-only lines).
@@ -135,6 +186,16 @@ func _build_phrases() -> void:
 		HelgaFlightComputer.ASCENT: {
 			"station": "DEPARTURE",
 			"line": "Helga, Departure, radar service terminated, cleared for the ascent profile, contact Approach for the return.",
+			"readback": "",
+		},
+		HelgaFlightComputer.ORBIT: {
+			"station": "CONTROL",
+			"line": "Helga, Overby Control, orbit confirmed, you're go for orbital operations.",
+			"readback": "Go for orbital operations, Helga.",
+		},
+		HelgaFlightComputer.REENTRY: {
+			"station": "CONTROL",
+			"line": "Helga, Overby Control, we show you committed to entry, expect radio blackout.",
 			"readback": "",
 		},
 		HelgaFlightComputer.APPROACH: {
@@ -182,30 +243,37 @@ func _ready() -> void:
 	aircraft = get_node_or_null(aircraft_path) as RigidBody3D
 	floating_origin = get_node_or_null(floating_origin_path) as HelgaFloatingOrigin
 	checklist = get_node_or_null(preflight_checklist_path) as HelgaPreflightChecklist
+	altimeter = get_node_or_null("../Altimeter") as HelgaAltimeter
 	if flight_computer != null:
 		flight_computer.state_changed.connect(_on_state_changed)
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	_request = {}
-	if flight_computer == null or aircraft == null or _returning:
+	if flight_computer == null or aircraft == null:
 		return
 	var state := flight_computer.get_current_state()
 	var world := aircraft.global_position
 	if floating_origin != null:
 		world = floating_origin.to_world(world)
+	_watch_space(state)
+	_watch_flight(state, world, delta)
+	if _returning:
+		return
 	var on_runway := HelgaAirport.on_runway(world)
 	if not taxi_cleared:
 		if state == HelgaFlightComputer.PREFLIGHT and (checklist == null or checklist.is_complete()):
-			_request = TAXI_CALL
+			_request = _taxi_call()
 	elif not takeoff_cleared and state == HelgaFlightComputer.TAXI:
 		var holding := HelgaAirport.holding_connector(world)
 		if on_runway and not _was_on_runway:
+			_violation("Entered the runway without a takeoff clearance")
 			_issue(DEPARTURE_CALL) # rolled onto the runway without calling
 		elif holding != "" and holding != _sent_on_from and aircraft.linear_velocity.length() < HOLDING_SPEED_MS:
 			_request = _departure_call(holding)
 	if not landing_cleared and _on_final(state, world):
 		if world.z - HelgaAirport.RUNWAY_HALF_LENGTH < SHORT_FINAL_M:
+			_violation("Did not report final")
 			_issue(FINAL_CALL) # this close in without a call: Tower clears Helga anyway
 		else:
 			_request = FINAL_CALL
@@ -213,8 +281,28 @@ func _physics_process(delta: float) -> void:
 	# A call that is due takes the place of a readback that has lapsed (see
 	# the top of this file).
 	if not _request.is_empty() and pending_readback != "" and _clock - _readback_asked_at > READBACK_LAPSE_S:
+		readbacks_missed += 1
 		pending_readback = ""
 		pending_station = ""
+
+## Calling for taxi: with the ATIS letter if the pilot has it, and Ground
+## adds the altimeter setting if not.
+func _taxi_call() -> Dictionary:
+	if altimeter == null:
+		return TAXI_CALL
+	var request := TAXI_CALL.duplicate()
+	if has_atis:
+		request["call"] = "Ground, Helga, at stand 1 with information %s, ready to taxi." % ATIS_LETTER
+	else:
+		var setting := HelgaAltimeter.text(altimeter.field_inhg)
+		request["line"] = "Helga, Ground, information %s is current, altimeter %s, Runway 27, taxi via Alpha, Alpha 1, hold short of Runway 27." % [ATIS_LETTER, setting]
+		request["readback"] = "Altimeter %s, Runway 27, taxi via Alpha, Alpha 1, hold short Runway 27, Helga." % setting
+	return request
+
+## The recorded airfield information, with the day's altimeter setting.
+func atis_text() -> String:
+	var setting := HelgaAltimeter.text(altimeter.field_inhg if altimeter != null else HelgaAltimeter.STANDARD_INHG)
+	return "Overby Field information %s. Wind calm, visibility 10, sky clear, altimeter %s. Landing and departing Runway 27. Advise on initial contact you have %s." % [ATIS_LETTER, setting, ATIS_LETTER]
 
 ## Reporting holding short at `connector`, ready for departure, with Tower's
 ## answer. Final is always clear (no other traffic), so where enough of
@@ -252,16 +340,20 @@ func _on_state_changed(_previous_state: int, current_state: int) -> void:
 		HelgaFlightComputer.TAXI:
 			# Moving off without having called: Ground clears Helga anyway.
 			if not taxi_cleared and not _returning:
-				_issue(TAXI_CALL)
+				_issue(_taxi_call())
 			return
 		HelgaFlightComputer.TAKEOFF:
+			if altimeter != null and not altimeter.is_set():
+				_violation("Took off with the altimeter not set")
 			if not takeoff_cleared:
+				_violation("Began the takeoff without a clearance")
 				_issue(DEPARTURE_CALL)
 			return
 		HelgaFlightComputer.LANDING:
 			# Flaring without a landing clearance (no final approach flown):
 			# Tower clears it now rather than never.
 			if not landing_cleared:
+				_violation("Did not report final")
 				_issue(FINAL_CALL)
 			return
 		HelgaFlightComputer.STATE_ABORT_TAKEOFF:
@@ -271,6 +363,13 @@ func _on_state_changed(_previous_state: int, current_state: int) -> void:
 		HelgaFlightComputer.STATE_POST_LANDING_CHECK:
 			_returning = true
 	var entry: Dictionary = _phrases.get(current_state, {})
+	if current_state == HelgaFlightComputer.APPROACH and altimeter != null:
+		var setting := HelgaAltimeter.text(altimeter.field_inhg)
+		entry = {
+			"station": "APPROACH",
+			"line": "Helga, Approach, radar contact, altimeter %s, expect the ILS Runway 27, number one." % setting,
+			"readback": "Altimeter %s, expect the ILS Runway 27, Helga." % setting,
+		}
 	if not entry.is_empty():
 		_say(entry)
 
@@ -291,6 +390,8 @@ func transmit() -> void:
 		_request = {}
 		_append_log("HELGA: %s" % request["call"])
 		voice.say(request["call"], HelgaRadioVoice.Speaker.PILOT)
+		if request.get("clears", "") != "":
+			pilot_calls.append(request["clears"])
 		_issue(request)
 
 ## The controller's answer to one of the pilot's calls.
@@ -306,8 +407,14 @@ func _issue(answer: Dictionary) -> void:
 	_say(answer)
 
 func _say(entry: Dictionary) -> void:
+	if blackout:
+		return # nothing gets through the plasma
+	_last_call = entry
 	_append_log("%s: %s" % [entry["station"], entry["line"]])
-	voice.say(entry["line"], HelgaRadioVoice.Speaker.CONTROLLER)
+	var pitch: float = STATIONS.get(entry["station"], {}).get("pitch", 1.0)
+	voice.say(entry["line"], HelgaRadioVoice.Speaker.CONTROLLER, pitch)
+	if pending_readback != "" and _clock - _readback_asked_at > READBACK_LAPSE_S:
+		readbacks_missed += 1
 	var readback: String = entry.get("readback", "")
 	pending_readback = readback
 	pending_station = entry["station"] if readback != "" else ""
@@ -334,3 +441,194 @@ func get_prompt_text() -> String:
 	if not _request.is_empty():
 		return "[T] CALL %s: %s" % [_request["station"], _request["prompt"]]
 	return ""
+
+# --- Starts and scripted calls ----------------------------------------------
+
+## For a mission that starts past the apron: taxi was cleared, and the
+## takeoff too. Lined up on the runway, Tower still says so.
+func start_departed(on_the_runway: bool) -> void:
+	taxi_cleared = true
+	_was_on_runway = true
+	if on_the_runway:
+		_issue(DEPARTURE_CALL)
+	else:
+		takeoff_cleared = true
+		_flew = true
+
+## A call a mission scripts (an abort, a go-around). It asks for no readback.
+func say_scripted(station: String, line: String) -> void:
+	_say({"station": station, "line": line, "readback": ""})
+
+## An instruction with no readback owed, which leaves any pending one alone.
+func _advise(station: String, line: String) -> void:
+	var owed := pending_readback
+	var from := pending_station
+	var asked := _readback_asked_at
+	_say({"station": station, "line": line, "readback": ""})
+	pending_readback = owed
+	pending_station = from
+	_readback_asked_at = asked
+
+func _violation(what: String) -> void:
+	if not what in violations:
+		violations.append(what)
+
+# --- Watching the flight -----------------------------------------------------
+
+func _on_the_ground(state: int, world: Vector3) -> bool:
+	return state in GROUND_STATES or world.y - HelgaNavigation.ORIGIN_HEIGHT_M < 1.0
+
+func _watch_flight(state: int, world: Vector3, delta: float) -> void:
+	var height := world.y - HelgaNavigation.ORIGIN_HEIGHT_M
+	var speed := aircraft.linear_velocity.length()
+	if height > 20.0:
+		_flew = true
+	var taxiing := state in [HelgaFlightComputer.TAXI, HelgaFlightComputer.STATE_POST_LANDING_CHECK] \
+			and height < 1.0 and not HelgaAirport.on_runway(world)
+	_fast_s = _fast_s + delta if taxiing and speed > TAXI_LIMIT_MS else 0.0
+	if _fast_s > 2.0 and _clock - _taxi_warned_at > 30.0:
+		_taxi_warned_at = _clock
+		_violation("Taxied too fast")
+		_advise("GROUND", "Helga, Ground, slow down, check your taxi speed.")
+	var out := world.z - HelgaAirport.RUNWAY_HALF_LENGTH
+	if _on_final(state, world) and out < GEAR_CHECK_M:
+		var gear := aircraft.get_node_or_null("LandingGear") as HelgaLandingGear
+		if gear != null and not gear.is_extended() and not _gear_warned:
+			_gear_warned = true
+			_advise("TOWER", "Helga, Tower, check gear down.")
+	elif out > FINAL_RANGE_M or height > 300.0:
+		_gear_warned = false
+	if _on_final(state, world) and out > 800.0 and out < 8000.0 and _clock - _low_warned_at > 25.0:
+		var nav := HelgaNavigation.solve(world)
+		if nav.glideslope_valid and nav.glideslope_deg < -LOW_ALERT_DEG:
+			_low_warned_at = _clock
+			_advise("TOWER", "Helga, Tower, low altitude alert, check your altitude immediately.")
+	# A circuit never leaves CLIMB or CRUISE, so the flight computer wouldn't
+	# know it had landed: tell it, and the taxi-in and debrief follow.
+	var airborne_states: Array[int] = [HelgaFlightComputer.CLIMB, HelgaFlightComputer.CRUISE, HelgaFlightComputer.STATE_GO_AROUND]
+	if _flew and landing_cleared and state in airborne_states and height < 0.5 and speed < 20.0 and HelgaAirport.on_runway(world):
+		flight_computer.transition_to(HelgaFlightComputer.STATE_POST_LANDING_CHECK)
+
+func _watch_space(state: int) -> void:
+	var sun := get_node_or_null("../Sun") as HelgaSun
+	var reentry := aircraft.get_node_or_null("ReentrySystem") as HelgaReentrySystem
+	var keeping := aircraft.get_node_or_null("StationKeeping") as HelgaStationKeeping
+	if reentry != null:
+		var heat := reentry.get_heat_flux_ratio()
+		var high := aircraft.global_position.y > 20000.0
+		if not blackout and high and heat > BLACKOUT_ON:
+			_append_log("-- RADIO BLACKOUT: plasma around the airframe --")
+			blackout = true
+		elif blackout and (heat < BLACKOUT_OFF or not high):
+			blackout = false
+			_advise("CONTROL", "Helga, Overby Control, signal reacquired, how do you read?")
+	if state != HelgaFlightComputer.ORBIT:
+		return
+	if not _greeted:
+		_greeted = true
+		if sun != null:
+			_was_sunlit = sun.is_sunlit()
+		# A flight that starts in orbit never saw the change to ORBIT.
+		if _last_call.is_empty():
+			_advise("CONTROL", "Helga, Overby Control, radar contact, in orbit, standing by.")
+	if sun != null and sun.is_sunlit() != _was_sunlit:
+		_was_sunlit = sun.is_sunlit()
+		_advise("CONTROL", "Helga, Control, sunrise, array coming back on line." if _was_sunlit
+				else "Helga, Control, you're entering the shadow, you're on battery.")
+	if keeping != null:
+		var low := keeping.get_battery_fraction() < keeping.get_soc_thrust_stop()
+		if low and not _battery_warned:
+			_advise("CONTROL", "Helga, Control, battery at the heat shield reserve, conserve power.")
+		_battery_warned = low
+
+# --- The radio menu ----------------------------------------------------------
+
+## What Tab offers right now, as {id, label}.
+func get_menu_options() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if get_prompt_text() != "":
+		out.append({"id": "context", "label": get_prompt_text().trim_prefix("[T] ").capitalize()})
+	out.append({"id": "check", "label": "Radio check"})
+	out.append({"id": "atis", "label": "Airfield information (ATIS)"})
+	out.append({"id": "position", "label": "Request position and directions"})
+	out.append({"id": "emergency", "label": "Cancel emergency" if emergency else "Declare emergency (MAYDAY)"})
+	if not _last_call.is_empty():
+		out.append({"id": "repeat", "label": "Say again"})
+	return out
+
+## The controller for where Helga is now.
+func current_station() -> String:
+	var world := aircraft.global_position
+	if floating_origin != null:
+		world = floating_origin.to_world(world)
+	var state := flight_computer.get_current_state()
+	if world.y > 80000.0:
+		return "CONTROL"
+	if _on_the_ground(state, world):
+		return "TOWER" if HelgaAirport.on_runway(world) else "GROUND"
+	if world.y < 1000.0 and Vector2(world.x, world.z).length() < FINAL_RANGE_M:
+		return "TOWER"
+	return "APPROACH"
+
+func choose(id: String) -> void:
+	if aircraft == null or flight_computer == null:
+		return
+	if id == "context":
+		transmit()
+		return
+	if blackout:
+		_append_log("-- no signal --")
+		return
+	var station := current_station()
+	var called := station.capitalize()
+	match id:
+		"check":
+			_pilot("%s, Helga, radio check." % called)
+			_advise(station, "Helga, %s, loud and clear." % called)
+		"atis":
+			has_atis = true
+			_advise("ATIS", atis_text())
+		"position":
+			_pilot("%s, Helga, request position and directions." % called)
+			_advise(station, position_report(station))
+		"emergency":
+			if emergency:
+				emergency = false
+				_pilot("%s, Helga, cancelling the emergency." % called)
+				_advise(station, "Helga, %s, roger, emergency cancelled." % called)
+			else:
+				emergency = true
+				landing_cleared = true
+				_pilot("Mayday, mayday, mayday, %s, Helga, declaring an emergency." % called)
+				_advise("TOWER" if station != "CONTROL" else "CONTROL",
+						"Helga, roger your mayday, all traffic is held, Runway 27 is yours, cleared to land, rescue is standing by.")
+		"repeat":
+			_pilot("Say again for Helga?")
+			_advise(_last_call["station"], _last_call["line"])
+
+func _pilot(line: String) -> void:
+	_append_log("HELGA: %s" % line)
+	voice.say(line, HelgaRadioVoice.Speaker.PILOT)
+
+## Where Helga is and which way to go, from the field's own geometry.
+func position_report(station: String) -> String:
+	var world := aircraft.global_position
+	if floating_origin != null:
+		world = floating_origin.to_world(world)
+	var called := station.capitalize()
+	if station == "CONTROL":
+		var gravity := aircraft.get_node("Gravity") as HelgaGravity
+		return "Helga, Control, we show you at %d kilometres, periapsis %d." % [
+				roundi(world.y / 1000.0), roundi(gravity.get_periapsis_altitude_m() / 1000.0)]
+	if _on_the_ground(flight_computer.get_current_state(), world):
+		if HelgaAirport.on_runway(world):
+			return "Helga, Tower, you're on Runway 27, vacate at the next connector and contact Ground."
+		if world.x > HelgaAirport.ALPHA_X + HelgaAirport.TAXIWAY_HALF_WIDTH:
+			return "Helga, Ground, you're on the apron, follow the lead-in line south to Alpha."
+		var turn := "east to Alpha 1" if not _returning else "to the apron and stand 1"
+		return "Helga, Ground, you're on the taxiways, continue %s." % turn
+	var nav := HelgaNavigation.solve(world)
+	var from_field := fposmod(nav.field_bearing_deg + 180.0, 360.0)
+	return "Helga, %s, you're %d kilometres on the %s radial, field bears %s, altitude %d metres." % [
+			called, roundi(nav.field_distance_m / 1000.0), HelgaNavigation.bearing_text(from_field),
+			HelgaNavigation.bearing_text(nav.field_bearing_deg), roundi(world.y)]

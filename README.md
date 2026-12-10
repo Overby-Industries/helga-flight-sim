@@ -38,9 +38,12 @@ high-quality graphics, from the runway to orbit and back.
   real atmospheric scattering and stars.
 - **Real flight aerodynamics** through the full envelope -- lift,
   drag, angle of attack, stall, spin, all modeled for real.
-- **Real ATC comms** for ground, tower, departure, and approach, with
-  authentic phraseology -- a small curated phrase set, not a full ATC
-  sim.
+- **Air traffic control**: Ground, Tower, Departure, Approach, ATIS and
+  an orbital Overby Control, with authentic phraseology, a control tower
+  you can look inside, and controllers who watch what you do.
+- **Flight School and a flight-test programme**: lessons on the
+  spacecraft's systems, then scored missions in five tiers, with awards,
+  flight records and a logbook.
 - **Reentry & aerobraking is the centerpiece**: a pilot-flown, high-AoA
   belly-first entry corridor using Helga's active thermal management,
   tuned as a genuine piloting skill rather than a cutscene.
@@ -111,6 +114,40 @@ sunrise. **Start in Orbit** on the main menu puts Helga straight into a
 Extract the whole zip first (right-click it, **Extract All**), then run
 `HelgaFlightSim.exe` from the extracted folder. Opening the exe from
 inside the zip unpacks only the exe, without the flight model.
+
+## Missions, training and awards
+
+**Flight School** on the main menu teaches the systems by flying them, in
+seven lessons: cockpit and systems, ground handling and ATC, takeoff,
+approach and landing, the reaction jets and 6DOF ball, station keeping and
+power, and the deorbit burn.
+
+**Flight Test Missions** are scored out of 100 on measured precision (rms
+height and speed error, touchdown sink rate, periapsis error and so on),
+less 10 for each ATC violation. A tier opens once all but one mission of
+the tier before is complete:
+
+| Tier | Missions |
+|---|---|
+| Acceptance | Taxi acceptance, first flight, precision landing |
+| Envelope | Rejected takeoff, stabilised test points, steep turn, go-around |
+| High speed | Supersonic dash, thermal survey, offset short-field landing |
+| Space | Pointing accuracy, orbit raise, deorbit burn |
+| Graduation | Hypersonic entry, the full sortie, degraded propulsion |
+
+**Awards and Records** keeps 25 awards, the personal bests and a logbook
+in `profile.json` in the game's user data folder.
+
+## Radio and altimeter
+
+**T** makes the call or readback that's due. **Tab** opens the radio menu:
+ATIS, radio check, position and directions, MAYDAY, say again. ATIS gives
+the information letter and the altimeter setting; set the knob with **[**
+and **]**. The field pressure differs from flight to flight, and ALT reads
+wrong until the setting matches (1 inHg is about 300 m). If you call
+Ground without the ATIS, Ground gives you the setting. Above 25 km ALT
+reads inertial height (INS). The camera cycle (**C**) includes the tower's
+view of Helga and the inside of the cab.
 
 ## Flying it
 
@@ -188,7 +225,7 @@ Keys: **F** flaps (up, takeoff, landing), **G** gear, **C** camera,
 **T** radio (call, or read back), **H** skin temperature panel, **O**
 autopilot, **K** station keeping, **J** reaction jets (RCS), **L**
 floodlights, **R** record,
-**P** replay, **F12** joystick debug, **Esc** menu. Another joystick or gamepad flies pitch,
+**P** replay, **Tab** radio menu, **[ ]** altimeter, **F12** joystick debug, **Esc** menu. Another joystick or gamepad flies pitch,
 roll and yaw from its first three axes.
 
 ATC calls and your readbacks are spoken aloud with your computer's own

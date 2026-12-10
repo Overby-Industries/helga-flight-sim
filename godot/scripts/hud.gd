@@ -98,7 +98,13 @@ func _process(_delta: float) -> void:
 	var aoa := aerodynamics.get_angle_of_attack_deg()
 
 	%AirspeedLabel.text = "SPD  %5.1f m/s  M %.2f" % [airspeed, HelgaEngineNacelles.mach_number(airspeed, altitude)]
-	%AltitudeLabel.text = "ALT  %6.1f m" % altitude
+	var altimeter := get_node_or_null("../Altimeter") as HelgaAltimeter
+	if altimeter == null:
+		%AltitudeLabel.text = "ALT  %6.1f m" % altitude
+	elif altimeter.is_inertial(altitude):
+		%AltitudeLabel.text = "ALT  %6.1f m  INS" % altitude
+	else:
+		%AltitudeLabel.text = "ALT  %6.1f m  %s" % [altimeter.indicated_m(altitude), HelgaAltimeter.text(altimeter.setting_inhg)]
 	%VSpeedLabel.text = "V/S  %+5.1f m/s" % vertical_speed
 	%AoaLabel.text = "AOA  %+5.1f deg" % aoa
 	%AttitudeIndicator.set_attitude(aircraft.global_transform.basis)

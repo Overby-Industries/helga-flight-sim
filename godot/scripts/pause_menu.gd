@@ -21,6 +21,21 @@ func _ready() -> void:
 	%LoadButton.pressed.connect(_on_load_pressed)
 	%MainMenuButton.pressed.connect(_on_main_menu_pressed)
 	%QuitButton.pressed.connect(_on_quit_pressed)
+	_add_restart_button()
+
+## "Restart" above "Main Menu": the same mission, or free flight, from its
+## start.
+func _add_restart_button() -> void:
+	var restart := Button.new()
+	restart.name = "RestartButton"
+	restart.text = "Restart Flight"
+	restart.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().reload_current_scene())
+	var menu := %MainMenuButton as Button
+	restart.custom_minimum_size = menu.custom_minimum_size
+	menu.get_parent().add_child(restart)
+	menu.get_parent().move_child(restart, menu.get_index())
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:

@@ -128,6 +128,9 @@ var hotas: HelgaHotasInput
 const OTHER_JOY_DEADZONE := 0.08
 
 var throttle: float = 0.0
+## The most thrust the propulsion controller will give, 0..1: below 1 only
+## in a mission that fails part of it (mission_director.gd).
+var throttle_limit := 1.0
 
 func _key_axis(negative: Key, positive: Key) -> float:
 	return float(Input.is_key_pressed(positive)) - float(Input.is_key_pressed(negative))
@@ -209,7 +212,7 @@ func _physics_process(delta: float) -> void:
 	# HelgaFlightComputer's own PREFLIGHT->TAXI guard condition (throttle
 	# above taxi_throttle, see flight_computer.h) from ever firing early --
 	# the C++ FSM doesn't need to know the checklist exists.
-	var effective_throttle := throttle
+	var effective_throttle := minf(throttle, throttle_limit)
 	if preflight_checklist != null and flight_computer.get_current_state() == HelgaFlightComputer.PREFLIGHT and not preflight_checklist.is_complete():
 		effective_throttle = 0.0
 	propulsion.throttle = effective_throttle

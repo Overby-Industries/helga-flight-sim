@@ -177,6 +177,67 @@ simplified guessing game:
   flare at the latest. A go-around needs a fresh clearance. After the
   landing roll, Ground sends Helga back to stand 1 via Alpha.
 
+### Full ATC, tower and altimeter (2026-12-10)
+
+Asked for as "full air traffic controllers and a control tower", which
+replaces the earlier "curated phrase set, not a full ATC sim" limit. It is
+still a phrase set, with no other traffic, but ATC now covers the whole
+flight and reacts to it:
+
+- **Positions** (`comms_controller.gd` STATIONS): ATIS 127.85, Ground
+  121.9, Tower 118.3, Departure 124.35, Approach 119.2 and Overby Control
+  259.7, each with a controller and a voice pitch. Frequencies are
+  labels: there is no radio to tune.
+- **Watching the flight**: taxi speed over 18 m/s, gear not down within
+  2.5 km of the threshold, and more than 0.7 degrees below the glide path
+  draw a call. Entering the runway, taking off or landing without having
+  called, taxiing too fast and taking off with the altimeter unset are
+  recorded as violations, which flight-test missions mark down. The
+  clearances still arrive by themselves, so nothing gets stuck.
+- **A circuit landing** now moves the flight computer to the post-landing
+  check (it never passes through APPROACH, so it didn't before), which
+  gives the taxi-in call and the debrief.
+- **Space**: Overby Control calls orbit, sunset, sunrise and the battery
+  reserve, and goes silent in the plasma blackout above 25% of the heat
+  limit.
+- **Radio menu** (`radio_menu.gd`, Tab).
+- **Altimeter** (`altimeter.gd`): the indicated height is the true height
+  plus (setting - field pressure) x 304.8 m per inHg. The field pressure
+  is random per flight (29.70 to 30.30). It is the instrument only; the
+  air the aircraft flies in doesn't change.
+- **Tower** (`control_tower.gd`): north of the apron's west end, 30 m cab
+  with the controllers at their positions, beacon and radar, and two
+  cameras. Looks only, no collision.
+
+## Missions, training and awards
+
+- `mission_library.gd` holds every lesson and mission as data (start,
+  objectives, scored metrics, failure conditions);
+  `mission_director.gd` runs one; `flight_monitor.gd` reads the aircraft
+  once a tick and detects lift off, touchdown (sink rate from the last
+  airborne tick) and hull strikes; `award_tracker.gd` and `profile.gd`
+  keep awards, records and the logbook. All GDScript.
+- Air starts are trimmed, measured level flight: 800 m and 150 m/s at
+  3.2 degrees pitch, trim 0.25, throttle 20%; 5,000 m and 200 m/s at 3.1
+  degrees, trim 0.2, throttle 25.5%.
+- Scripted tests pass `-- --profile=<file>` so they don't write into the
+  player's profile.
+
+### Found while building the missions (not fixed)
+
+- **Any deorbit ends in FAULT.** The reentry system arms as soon as the
+  flight computer says REENTRY, which after a 60 km periapsis burn is
+  still at 300 km. The flight path is under 2 degrees there, so SHALLOW
+  starts 5 s later and FAULT 30 s after that (measured: REENTRY 8 s after
+  cutoff, FAULT at 43 s). Arming it only below the 120 km entry interface
+  (`reentry_system.cpp`) would fix it.
+- **No survivable orbital-speed entry found.** From 110 km at 7.8 km/s a
+  scripted pilot either skips (FAULT) or reaches the heat limit near 60 km
+  while still above 7.7 km/s. So the entry mission starts at 55 km and
+  2.8 km/s. Options: more drag at high angle of attack (the pitch law
+  stops near 10 degrees, where the design calls for belly-first), a lower
+  heat flux coefficient, or a powered deceleration before the entry.
+
 ## Flight dynamics fidelity target
 
 - Full 6DOF aerodynamics: lift, drag, angle of attack, stall, spin,
@@ -1183,6 +1244,6 @@ used to read "small and shippable"):
 - High-quality graphics and superb flying are both goals, and both are
   measured: the flying against reference aircraft, the visuals against
   photographs.
-- The size goes into depth, not breadth: comms stay a curated phrase
-  set rather than a full ATC sim, and assembly, economy and multi-vehicle
-  play stay out (see "What we cut from the original pitch").
+- The size goes into depth, not breadth: ATC speaks from a phrase set
+  with no other traffic, and assembly, economy and multi-vehicle play
+  stay out (see "What we cut from the original pitch").

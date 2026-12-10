@@ -36,10 +36,11 @@ func is_available() -> bool:
 func voice_for(speaker: Speaker) -> String:
 	return _voices[speaker]
 
-func say(line: String, speaker: Speaker) -> void:
+## `base_pitch` tells one controller from another.
+func say(line: String, speaker: Speaker, base_pitch := 1.0) -> void:
 	if not is_available():
 		return
-	var pitch := 1.0
+	var pitch := base_pitch
 	if speaker == Speaker.PILOT and _voices[Speaker.PILOT] == _voices[Speaker.CONTROLLER]:
 		pitch = SAME_VOICE_PILOT_PITCH
 	DisplayServer.tts_speak(spoken_form(line), _voices[speaker], volume, pitch, RATE)
