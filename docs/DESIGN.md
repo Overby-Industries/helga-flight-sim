@@ -223,14 +223,18 @@ flight and reacts to it:
 - Scripted tests pass `-- --profile=<file>` so they don't write into the
   player's profile.
 
-### Found while building the missions (not fixed)
+### Found while building the missions
 
-- **Any deorbit ends in FAULT.** The reentry system arms as soon as the
-  flight computer says REENTRY, which after a 60 km periapsis burn is
-  still at 300 km. The flight path is under 2 degrees there, so SHALLOW
-  starts 5 s later and FAULT 30 s after that (measured: REENTRY 8 s after
-  cutoff, FAULT at 43 s). Arming it only below the 120 km entry interface
-  (`reentry_system.cpp`) would fix it.
+- **Every deorbit ended in FAULT in space (fixed 2026-12-10).** The flight
+  computer says REENTRY as soon as a lowered periapsis has the aircraft
+  descending, still at 300 km, where the flight path is far under the 2
+  degree "shallow" limit: SHALLOW 5 s later, FAULT 30 s after that.
+  Arming at the 120 km interface would not have been enough (a 60 km
+  periapsis crosses it at about 0.9 degrees), so the shallow check now arms
+  below `shallow_check_altitude_m`, 60 km (`reentry_system.h`). Above it,
+  climbing again while fast returns to ORBIT. Measured after: 36 minutes
+  from the burn to 59 km with no warning, then thermal overload and FAULT
+  at 54.6 km, which is the open item below.
 - **No survivable orbital-speed entry found.** From 110 km at 7.8 km/s a
   scripted pilot either skips (FAULT) or reaches the heat limit near 60 km
   while still above 7.7 km/s. So the entry mission starts at 55 km and

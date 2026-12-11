@@ -43,7 +43,8 @@ void HelgaReentrySystem::update_readings() {
 
     double steep_excess = std::max(0.0, get_heat_flux_ratio() - 1.0);
     double shallow_deficit = 0.0;
-    if (airspeed > skip_out_airspeed_ms) {
+    // y is the altitude (the floating origin only ever shifts x and z).
+    if (airspeed > skip_out_airspeed_ms && body->get_global_position().y < shallow_check_altitude_m) {
         shallow_deficit = std::max(0.0, (shallow_angle_deg - flight_path_angle_deg) / shallow_angle_deg);
     }
     corridor_deviation = steep_excess + shallow_deficit;
@@ -88,14 +89,19 @@ void HelgaReentrySystem::evaluate_contingencies(double p_delta) {
     // Shallow axis -- too flat, at risk of skipping out. Skipped while
     // riding out the thermal overload for the same reason as above.
     if (state != STATE_THERMAL_OVERLOAD) {
-        bool shallow_now = flight_path_angle_deg < shallow_angle_deg && airspeed > skip_out_airspeed_ms;
+        bool low_enough = body->get_global_position().y < shallow_check_altitude_m;
+        bool shallow_now = low_enough && flight_path_angle_deg < shallow_angle_deg && airspeed > skip_out_airspeed_ms;
         if (shallow_now) {
             shallow_excursion_seconds += p_delta;
         } else {
             shallow_excursion_seconds = 0.0;
         }
 
-        if (state == REENTRY && shallow_excursion_seconds > skip_out_grace_seconds) {
+        if (state == REENTRY && !low_enough && airspeed > skip_out_airspeed_ms
+                && body->get_linear_velocity().y > skip_out_recovery_vspeed_ms) {
+            // Climbing away again high up: back to orbit for another attempt.
+            flight_computer->transition_to(ORBIT);
+        } else if (state == REENTRY && shallow_excursion_seconds > skip_out_grace_seconds) {
             flight_computer->transition_to(STATE_SHALLOW_REENTRY_CONTINGENCY);
         } else if (state == STATE_SHALLOW_REENTRY_CONTINGENCY) {
             shallow_contingency_seconds += p_delta;
@@ -136,6 +142,8 @@ void HelgaReentrySystem::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_thermal_catastrophic_seconds"), &HelgaReentrySystem::get_thermal_catastrophic_seconds);
     ClassDB::bind_method(D_METHOD("set_thermal_catastrophic_seconds", "value"), &HelgaReentrySystem::set_thermal_catastrophic_seconds);
 
+    ClassDB::bind_method(D_METHOD("get_shallow_check_altitude_m"), &HelgaReentrySystem::get_shallow_check_altitude_m);
+    ClassDB::bind_method(D_METHOD("set_shallow_check_altitude_m", "value"), &HelgaReentrySystem::set_shallow_check_altitude_m);
     ClassDB::bind_method(D_METHOD("get_shallow_angle_deg"), &HelgaReentrySystem::get_shallow_angle_deg);
     ClassDB::bind_method(D_METHOD("set_shallow_angle_deg", "value"), &HelgaReentrySystem::set_shallow_angle_deg);
     ClassDB::bind_method(D_METHOD("get_skip_out_airspeed_ms"), &HelgaReentrySystem::get_skip_out_airspeed_ms);
@@ -151,6 +159,7 @@ void HelgaReentrySystem::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "heat_flux_critical_w_m2"), "set_heat_flux_critical_w_m2", "get_heat_flux_critical_w_m2");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "thermal_overload_grace_seconds"), "set_thermal_overload_grace_seconds", "get_thermal_overload_grace_seconds");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "thermal_catastrophic_seconds"), "set_thermal_catastrophic_seconds", "get_thermal_catastrophic_seconds");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "shallow_check_altitude_m"), "set_shallow_check_altitude_m", "get_shallow_check_altitude_m");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "shallow_angle_deg"), "set_shallow_angle_deg", "get_shallow_angle_deg");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "skip_out_airspeed_ms"), "set_skip_out_airspeed_ms", "get_skip_out_airspeed_ms");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "skip_out_grace_seconds"), "set_skip_out_grace_seconds", "get_skip_out_grace_seconds");
