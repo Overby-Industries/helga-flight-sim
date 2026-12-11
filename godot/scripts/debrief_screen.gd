@@ -26,7 +26,8 @@ func _ready() -> void:
 		flight_computer.state_changed.connect(_on_state_changed)
 
 func _on_state_changed(_previous_state: int, current_state: int) -> void:
-	if current_state == HelgaFlightComputer.STATE_POST_LANDING_CHECK:
+	# A mission has its own result card (mission_ui.gd).
+	if current_state == HelgaFlightComputer.STATE_POST_LANDING_CHECK and HelgaMissionDirector.selected_id == "":
 		open()
 
 func _unhandled_input(event: InputEvent) -> void:

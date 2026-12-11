@@ -98,7 +98,13 @@ func _process(_delta: float) -> void:
 	var aoa := aerodynamics.get_angle_of_attack_deg()
 
 	%AirspeedLabel.text = "SPD  %5.1f m/s  M %.2f" % [airspeed, HelgaEngineNacelles.mach_number(airspeed, altitude)]
-	%AltitudeLabel.text = "ALT  %6.1f m" % altitude
+	var altimeter := get_node_or_null("../Altimeter") as HelgaAltimeter
+	if altimeter == null:
+		%AltitudeLabel.text = "ALT  %6.1f m" % altitude
+	elif altimeter.is_inertial(altitude):
+		%AltitudeLabel.text = "ALT  %6.1f m  INS" % altitude
+	else:
+		%AltitudeLabel.text = "ALT  %6.1f m  %s" % [altimeter.indicated_m(altitude), HelgaAltimeter.text(altimeter.setting_inhg)]
 	%VSpeedLabel.text = "V/S  %+5.1f m/s" % vertical_speed
 	%AoaLabel.text = "AOA  %+5.1f deg" % aoa
 	%AttitudeIndicator.set_attitude(aircraft.global_transform.basis)
@@ -142,7 +148,8 @@ func _process(_delta: float) -> void:
 	else:
 		%TrimLabel.text = "TRIM  %d%% NOSE %s" % [absi(trim), "UP" if trim > 0 else "DOWN"]
 	if pitch_law != null:
-		%PitchLawLabel.text = pitch_law.get_status_text()
+		var entry_law := pitch_law.get_node_or_null("../EntryLaw") as HelgaEntryLaw
+		%PitchLawLabel.text = entry_law.get_status_text() if entry_law != null and entry_law.engaged else pitch_law.get_status_text()
 
 	if landing_gear != null:
 		if landing_gear.is_extended():
@@ -218,6 +225,11 @@ func _process(_delta: float) -> void:
 			var deviation_word := "STEEP" if deviation > 0.0 else "SHALLOW"
 			%ProfileLabel.text = "PROFILE   %+4.1f deg %s" % [deviation, deviation_word if absf(deviation) > 0.3 else ""]
 			%ProfileLabel.modulate = Color(0.4, 1.0, 0.55, 1) if absf(deviation) <= 1.0 else Color(1.0, 0.85, 0.3, 1)
+			# The profile is for the terminal entry: the entry law's glide from
+			# orbit is far shallower on purpose (entry_law.gd).
+			if aerodynamics != null and aerodynamics.entry_trim > 0.5:
+				%ProfileLabel.text = "PROFILE   -- belly-first"
+				%ProfileLabel.modulate = Color(0.4, 1.0, 0.55, 1)
 
 			%AutopilotLabel.visible = autopilot != null and autopilot.is_engaged()
 

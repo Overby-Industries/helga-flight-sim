@@ -44,6 +44,18 @@
 //     out) returns to ORBIT for another attempt; correcting back into a
 //     proper descent angle returns to REENTRY; running out of
 //     shallow_contingency_fault_seconds without either reaches FAULT.
+//
+// The shallow check only arms below shallow_check_altitude_m. A deorbit
+// from 300 km is called REENTRY while still hundreds of kilometres up, and
+// crosses the 120 km entry interface at about 1 degree, so with the check
+// armed everywhere every deorbit ended in FAULT before it met the air
+// (2026-12-10). Above that altitude, climbing again while still fast is a
+// skip (or a burn back up) and returns to ORBIT. The heat check applies at
+// every altitude.
+//
+// Nor does the shallow check apply while the entry law is flying
+// (entry_law.gd, aerodynamics.h's entry_trim): its lifting glide reaches
+// 60 km nearly level at about 1,700 m/s, far too slow to skip out.
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/rigid_body3d.hpp>
@@ -67,6 +79,7 @@ private:
     double thermal_catastrophic_seconds = 12.0;
 
     double shallow_angle_deg = 2.0;
+    double shallow_check_altitude_m = 60000.0;
     double skip_out_airspeed_ms = 1500.0;
     double skip_out_grace_seconds = 5.0;
     double skip_out_recovery_vspeed_ms = 5.0;
@@ -109,6 +122,8 @@ public:
     double get_thermal_catastrophic_seconds() const { return thermal_catastrophic_seconds; }
     void set_thermal_catastrophic_seconds(double v) { thermal_catastrophic_seconds = v; }
 
+    double get_shallow_check_altitude_m() const { return shallow_check_altitude_m; }
+    void set_shallow_check_altitude_m(double v) { shallow_check_altitude_m = v; }
     double get_shallow_angle_deg() const { return shallow_angle_deg; }
     void set_shallow_angle_deg(double v) { shallow_angle_deg = v; }
     double get_skip_out_airspeed_ms() const { return skip_out_airspeed_ms; }

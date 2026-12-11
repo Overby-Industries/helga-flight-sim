@@ -103,7 +103,7 @@ Vector3 HelgaAerodynamics::apply_substepped(double p_delta, int substeps) {
 
     real_t share = static_cast<real_t>(1.0 / substeps);
     body->apply_central_force(force_sum * share);
-    body->apply_torque(torque_sum * share);
+    body->apply_torque(torque_sum * static_cast<real_t>((1.0 - entry_trim) / substeps));
     return force_sum * share;
 }
 
@@ -130,7 +130,13 @@ void HelgaAerodynamics::_physics_process(double p_delta) {
             Transform3D surface_xform = surface->get_global_transform();
             Vector3 offset = surface_xform.origin - com_position;
             Vector3 force = surface_force(surface, surface_xform.basis, offset, com_velocity, angular_velocity);
-            body->apply_force(force, offset);
+            if (entry_trim > 0.0) {
+                // The trimmed share acts through the centre of mass.
+                body->apply_central_force(force * static_cast<real_t>(entry_trim));
+                body->apply_force(force * static_cast<real_t>(1.0 - entry_trim), offset);
+            } else {
+                body->apply_force(force, offset);
+            }
             total_force += force;
         }
     } else {
@@ -146,6 +152,15 @@ void HelgaAerodynamics::_physics_process(double p_delta) {
         double area = projected_area(body_basis.xform_inv(travel));
         double drag = free_molecular_fraction * 0.5 * air_density * speed * speed * free_molecular_drag_coefficient * area;
         Vector3 force = -travel * static_cast<real_t>(drag);
+        body->apply_central_force(force);
+        total_force += force;
+    }
+
+    // The lifting body, in an entry only (see the class comment).
+    if (entry_trim > 0.0 && speed > 0.01) {
+        double normal = static_cast<double>(body_basis.xform_inv(com_velocity / static_cast<real_t>(speed)).y);
+        double lift = entry_trim * continuum_scale * 0.5 * air_density * speed * speed * entry_body_area_m2 * 2.0 * normal * std::fabs(normal);
+        Vector3 force = body_basis.get_column(1) * static_cast<real_t>(-lift);
         body->apply_central_force(force);
         total_force += force;
     }
@@ -185,6 +200,10 @@ void HelgaAerodynamics::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_atmosphere_scale_height"), &HelgaAerodynamics::get_atmosphere_scale_height);
     ClassDB::bind_method(D_METHOD("set_atmosphere_scale_height", "value"), &HelgaAerodynamics::set_atmosphere_scale_height);
 
+    ClassDB::bind_method(D_METHOD("get_entry_trim"), &HelgaAerodynamics::get_entry_trim);
+    ClassDB::bind_method(D_METHOD("set_entry_trim", "value"), &HelgaAerodynamics::set_entry_trim);
+    ClassDB::bind_method(D_METHOD("get_entry_body_area_m2"), &HelgaAerodynamics::get_entry_body_area_m2);
+    ClassDB::bind_method(D_METHOD("set_entry_body_area_m2", "value"), &HelgaAerodynamics::set_entry_body_area_m2);
     ClassDB::bind_method(D_METHOD("get_airspeed"), &HelgaAerodynamics::get_airspeed);
     ClassDB::bind_method(D_METHOD("get_angle_of_attack_deg"), &HelgaAerodynamics::get_angle_of_attack_deg);
     ClassDB::bind_method(D_METHOD("get_sideslip_deg"), &HelgaAerodynamics::get_sideslip_deg);
@@ -209,6 +228,8 @@ void HelgaAerodynamics::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rudder", PROPERTY_HINT_RANGE, "-1,1,0.01"), "set_rudder", "get_rudder");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "flaps", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_flaps", "get_flaps");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "spoilers", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_spoilers", "get_spoilers");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "entry_trim", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_entry_trim", "get_entry_trim");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "entry_body_area_m2"), "set_entry_body_area_m2", "get_entry_body_area_m2");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "air_density_sea_level"), "set_air_density_sea_level", "get_air_density_sea_level");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_scale_height"), "set_atmosphere_scale_height", "get_atmosphere_scale_height");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "free_molecular_drag_coefficient"), "set_free_molecular_drag_coefficient", "get_free_molecular_drag_coefficient");

@@ -177,6 +177,94 @@ simplified guessing game:
   flare at the latest. A go-around needs a fresh clearance. After the
   landing roll, Ground sends Helga back to stand 1 via Alpha.
 
+### Full ATC, tower and altimeter (2026-12-10)
+
+Asked for as "full air traffic controllers and a control tower", which
+replaces the earlier "curated phrase set, not a full ATC sim" limit. It is
+still a phrase set, with no other traffic, but ATC now covers the whole
+flight and reacts to it:
+
+- **Positions** (`comms_controller.gd` STATIONS): ATIS 127.85, Ground
+  121.9, Tower 118.3, Departure 124.35, Approach 119.2 and Overby Control
+  259.7, each with a controller and a voice pitch. Frequencies are
+  labels: there is no radio to tune.
+- **Watching the flight**: taxi speed over 18 m/s, gear not down within
+  2.5 km of the threshold, and more than 0.7 degrees below the glide path
+  draw a call. Entering the runway, taking off or landing without having
+  called, taxiing too fast and taking off with the altimeter unset are
+  recorded as violations, which flight-test missions mark down. The
+  clearances still arrive by themselves, so nothing gets stuck.
+- **A circuit landing** now moves the flight computer to the post-landing
+  check (it never passes through APPROACH, so it didn't before), which
+  gives the taxi-in call and the debrief.
+- **Space**: Overby Control calls orbit, sunset, sunrise and the battery
+  reserve, and goes silent in the plasma blackout above 25% of the heat
+  limit.
+- **Radio menu** (`radio_menu.gd`, Tab).
+- **Altimeter** (`altimeter.gd`): the indicated height is the true height
+  plus (setting - field pressure) x 304.8 m per inHg. The field pressure
+  is random per flight (29.70 to 30.30). It is the instrument only; the
+  air the aircraft flies in doesn't change.
+- **Tower** (`control_tower.gd`): north of the apron's west end, 30 m cab
+  with the controllers at their positions, beacon and radar, and two
+  cameras. Looks only, no collision.
+
+## Missions, training and awards
+
+- `mission_library.gd` holds every lesson and mission as data (start,
+  objectives, scored metrics, failure conditions);
+  `mission_director.gd` runs one; `flight_monitor.gd` reads the aircraft
+  once a tick and detects lift off, touchdown (sink rate from the last
+  airborne tick) and hull strikes; `award_tracker.gd` and `profile.gd`
+  keep awards, records and the logbook. All GDScript.
+- Air starts are trimmed, measured level flight: 800 m and 150 m/s at
+  3.2 degrees pitch, trim 0.25, throttle 20%; 5,000 m and 200 m/s at 3.1
+  degrees, trim 0.2, throttle 25.5%.
+- Scripted tests pass `-- --profile=<file>` so they don't write into the
+  player's profile.
+
+### Found while building the missions
+
+- **Every deorbit ended in FAULT in space (fixed 2026-12-10).** The flight
+  computer says REENTRY as soon as a lowered periapsis has the aircraft
+  descending, still at 300 km, where the flight path is far under the 2
+  degree "shallow" limit: SHALLOW 5 s later, FAULT 30 s after that.
+  Arming at the 120 km interface would not have been enough (a 60 km
+  periapsis crosses it at about 0.9 degrees), so the shallow check now arms
+  below `shallow_check_altitude_m`, 60 km (`reentry_system.h`). Above it,
+  climbing again while fast returns to ORBIT. Measured after: 36 minutes
+  from the burn to 59 km with no warning, then thermal overload and FAULT
+  at 54.6 km, which is the open item below.
+- **No survivable orbital-speed entry (fixed 2026-12-11).** The pitch law
+  stops near 10 degrees angle of attack, where Helga glided so well that it
+  still had 7.7 km/s at 60 km and burned up. Chosen fix: more drag at high
+  angle of attack, flying belly-first (below).
+
+### The entry law (2026-12-11)
+
+- `entry_law.gd` engages in a reentry below 120 km while still faster than
+  3.5 km/s, so only a return from orbit gets it; ordinary flight and the
+  55 km entry mission are unchanged. It holds 40 degrees angle of attack
+  (stick: 28 to 52) and a bank about the flight path (roll stick, +/-90),
+  and stands the reaction jets down.
+- `HelgaAerodynamics.entry_trim` moves the surfaces' forces to the centre of
+  mass (the flight computer trims their moments) and adds the 217 m^2 of
+  lifting body the surface panels leave out, Newtonian Cn = 2 sin^2(alpha).
+  Lift over drag is about 1.2 at 40 degrees.
+- Simplification: the law's turning torque is not limited by dynamic
+  pressure and uses no propellant.
+- The shallow check is off while the law flies: its glide reaches 60 km
+  nearly level at about 1.7 km/s. The nose comes down between 2.5 and
+  1.3 km/s and the ordinary laws take back at 1.2 km/s, near 50 km.
+- Scripted returns from 300 km (periapsis 60 or 20 km; stick neutral, full
+  forward, or full back with 60 degrees of bank) all reached APPROACH at
+  3 km with no thermal or shallow warning: peak heat 11 to 14% of the limit,
+  peak about 3 g.
+- Still open: with wings level it skips several times and takes about 70
+  minutes from 120 km to 3 km; heating no longer threatens a return from
+  orbit, so "too steep overheats" only applies to steeper starts; and
+  nothing guides the entry back to the runway.
+
 ## Flight dynamics fidelity target
 
 - Full 6DOF aerodynamics: lift, drag, angle of attack, stall, spin,
@@ -1183,6 +1271,6 @@ used to read "small and shippable"):
 - High-quality graphics and superb flying are both goals, and both are
   measured: the flying against reference aircraft, the visuals against
   photographs.
-- The size goes into depth, not breadth: comms stay a curated phrase
-  set rather than a full ATC sim, and assembly, economy and multi-vehicle
-  play stay out (see "What we cut from the original pitch").
+- The size goes into depth, not breadth: ATC speaks from a phrase set
+  with no other traffic, and assembly, economy and multi-vehicle play
+  stay out (see "What we cut from the original pitch").

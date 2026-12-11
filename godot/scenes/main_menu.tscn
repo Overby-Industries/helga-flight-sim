@@ -18,12 +18,12 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -160.0
-offset_top = -140.0
+offset_top = -240.0
 offset_right = 160.0
-offset_bottom = 140.0
+offset_bottom = 240.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="TitleLabel" type="Label" parent="Center"]
 text = "PROJECT HELGA"
@@ -46,15 +46,31 @@ text = "The sim can't start: its flight model file (.dll) is missing.\n\nIf you 
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="SchoolButton" type="Button" parent="Center"]
+unique_name_in_owner = true
+text = "Flight School"
+tooltip_text = "Learn the spacecraft's systems by flying them"
+custom_minimum_size = Vector2(0, 44)
+
+[node name="MissionsButton" type="Button" parent="Center"]
+unique_name_in_owner = true
+text = "Flight Test Missions"
+custom_minimum_size = Vector2(0, 44)
+
 [node name="StartButton" type="Button" parent="Center"]
 unique_name_in_owner = true
-text = "Start Flight"
+text = "Free Flight"
 custom_minimum_size = Vector2(0, 44)
 
 [node name="OrbitButton" type="Button" parent="Center"]
 unique_name_in_owner = true
 text = "Start in Orbit"
 tooltip_text = "300 km up and heading east, gear up, reaction jets armed"
+custom_minimum_size = Vector2(0, 44)
+
+[node name="AwardsButton" type="Button" parent="Center"]
+unique_name_in_owner = true
+text = "Awards and Records"
 custom_minimum_size = Vector2(0, 44)
 
 [node name="QuitButton" type="Button" parent="Center"]

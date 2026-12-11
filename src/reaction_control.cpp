@@ -147,7 +147,7 @@ void HelgaReactionControl::_physics_process(double p_delta) {
     const bool phase = in_rcs_phase();
     // Physics, not the RCS switch: in vacuum nothing damps a rotation.
     apply_damping(phase);
-    armed = enabled && phase && dynamic_pressure_pa < arm_dynamic_pressure_pa && propellant_kg > 0.0;
+    armed = enabled && !inhibited && phase && dynamic_pressure_pa < arm_dynamic_pressure_pa && propellant_kg > 0.0;
     if (!armed || !(dt > 0.0)) {
         firing[PITCH] = firing[YAW] = firing[ROLL] = 0;
         hold_error[0] = hold_error[1] = hold_error[2] = 0.0;
@@ -272,7 +272,7 @@ Vector3 HelgaReactionControl::get_body_rates_dps() const {
 }
 
 bool HelgaReactionControl::is_needed() const {
-    return in_rcs_phase() && dynamic_pressure_pa < arm_dynamic_pressure_pa;
+    return !inhibited && in_rcs_phase() && dynamic_pressure_pa < arm_dynamic_pressure_pa;
 }
 
 String HelgaReactionControl::get_mode_name() const {
@@ -315,6 +315,8 @@ void HelgaReactionControl::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_commands", "pitch", "roll", "yaw"), &HelgaReactionControl::set_commands);
     ClassDB::bind_method(D_METHOD("get_enabled"), &HelgaReactionControl::get_enabled);
     ClassDB::bind_method(D_METHOD("set_enabled", "value"), &HelgaReactionControl::set_enabled);
+    ClassDB::bind_method(D_METHOD("get_inhibited"), &HelgaReactionControl::get_inhibited);
+    ClassDB::bind_method(D_METHOD("set_inhibited", "value"), &HelgaReactionControl::set_inhibited);
     ClassDB::bind_method(D_METHOD("is_armed"), &HelgaReactionControl::is_armed);
     ClassDB::bind_method(D_METHOD("is_needed"), &HelgaReactionControl::is_needed);
     ClassDB::bind_method(D_METHOD("get_mode_name"), &HelgaReactionControl::get_mode_name);
@@ -361,6 +363,7 @@ void HelgaReactionControl::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_hold_rate_max_dps", "value"), &HelgaReactionControl::set_hold_rate_max_dps);
 
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "enabled"), "set_enabled", "get_enabled");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "inhibited", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_inhibited", "get_inhibited");
     ADD_GROUP("Jets", "");
     ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "nose_jet_position"), "set_nose_jet_position", "get_nose_jet_position");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "nose_jet_thrust_n"), "set_nose_jet_thrust_n", "get_nose_jet_thrust_n");

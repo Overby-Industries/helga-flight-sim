@@ -340,17 +340,18 @@ text = ""
 horizontal_alignment = 1
 
 [node name="BottomHint" type="Label" parent="Root"]
-anchor_left = 0.5
 anchor_top = 1.0
-anchor_right = 0.5
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -520.0
-offset_top = -34.0
-offset_right = 520.0
-offset_bottom = -10.0
+offset_left = 470.0
+offset_top = -42.0
+offset_right = -10.0
+offset_bottom = -4.0
+autowrap_mode = 3
+vertical_alignment = 2
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(1, 1, 1, 0.7)
-text = "C: Camera    F: Flaps    G: Gear    Stick hat: Trim    B / Trigger: Brakes    T: Radio    H: Temps    O: Autopilot    K: Station keeping    J: RCS    L: Lights    R: Record    P: Replay    F12: HOTAS Debug    Esc: Menu"
+text = "C: Cam   F: Flaps   G: Gear   Hat: Trim   B/Trigger: Brakes   T: Radio   Tab: Radio menu   [ ]: Altimeter   H: Temps   O: Autopilot   K: Stn keep   J: RCS   L: Lights   R: Rec   P: Replay   Esc: Menu"
 horizontal_alignment = 1
 
 [node name="HeatPanel" type="Control" parent="Root"]
