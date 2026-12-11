@@ -148,7 +148,8 @@ func _process(_delta: float) -> void:
 	else:
 		%TrimLabel.text = "TRIM  %d%% NOSE %s" % [absi(trim), "UP" if trim > 0 else "DOWN"]
 	if pitch_law != null:
-		%PitchLawLabel.text = pitch_law.get_status_text()
+		var entry_law := pitch_law.get_node_or_null("../EntryLaw") as HelgaEntryLaw
+		%PitchLawLabel.text = entry_law.get_status_text() if entry_law != null and entry_law.engaged else pitch_law.get_status_text()
 
 	if landing_gear != null:
 		if landing_gear.is_extended():
@@ -224,6 +225,11 @@ func _process(_delta: float) -> void:
 			var deviation_word := "STEEP" if deviation > 0.0 else "SHALLOW"
 			%ProfileLabel.text = "PROFILE   %+4.1f deg %s" % [deviation, deviation_word if absf(deviation) > 0.3 else ""]
 			%ProfileLabel.modulate = Color(0.4, 1.0, 0.55, 1) if absf(deviation) <= 1.0 else Color(1.0, 0.85, 0.3, 1)
+			# The profile is for the terminal entry: the entry law's glide from
+			# orbit is far shallower on purpose (entry_law.gd).
+			if aerodynamics != null and aerodynamics.entry_trim > 0.5:
+				%ProfileLabel.text = "PROFILE   -- belly-first"
+				%ProfileLabel.modulate = Color(0.4, 1.0, 0.55, 1)
 
 			%AutopilotLabel.visible = autopilot != null and autopilot.is_engaged()
 

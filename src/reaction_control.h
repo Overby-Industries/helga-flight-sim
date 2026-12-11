@@ -80,6 +80,7 @@ private:
     HelgaStationKeeping *station_keeping = nullptr;
 
     bool enabled = true;
+    bool inhibited = false; // the entry law has the attitude (entry_law.gd)
 
     // The jets.
     Vector3 nose_jet_position = Vector3(0.0, 0.344, -16.0);
@@ -145,6 +146,8 @@ public:
     bool get_enabled() const { return enabled; }
     void set_enabled(bool v) { enabled = v; }
     bool is_armed() const { return armed; }
+    bool get_inhibited() const { return inhibited; }
+    void set_inhibited(bool v) { inhibited = v; }
     // Whether the air is too thin for the control surfaces in a flight phase
     // where the jets work (ASCENT, ORBIT, reentry): when they would be armed
     // if switched on. For the HUD's cue to use J.

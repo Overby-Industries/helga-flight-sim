@@ -35,6 +35,7 @@
 [ext_resource type="Script" path="res://scripts/radio_menu.gd" id="33"]
 [ext_resource type="Script" path="res://scripts/control_tower.gd" id="34"]
 [ext_resource type="Script" path="res://scripts/altimeter.gd" id="35"]
+[ext_resource type="Script" path="res://scripts/entry_law.gd" id="entry_law"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_airframe"]
 points = PackedVector3Array(0, -0.6, -18.3, -1.2, -1.15, -15, 1.2, -1.15, -15, -2.5, -1.15, -6, 2.5, -1.15, -6, -2.8, -1.15, 17, 2.8, -1.15, 17, -1.5, -1.2, 19.2, 1.5, -1.2, 19.2, 0, -0.78, 22.9, 0, 1.2, -16, -2, 2.8, -8, 2, 2.8, -8, -3, 1, 6, 3, 1, 6, -2.8, 0, 17, 2.8, 0, 17, 0, 0, 22.9)
@@ -166,6 +167,9 @@ terrain_path = NodePath("../../Terrain")
 floating_origin_path = NodePath("../../FloatingOrigin")
 wing_paths = Array[NodePath]([NodePath("../Aerodynamics/WingLeft"), NodePath("../Aerodynamics/WingRight")])
 tail_path = NodePath("../Aerodynamics/BirdTailElevator")
+
+[node name="EntryLaw" type="Node" parent="HelgaAircraft"]
+script = ExtResource("entry_law")
 
 [node name="Aerodynamics" type="HelgaAerodynamics" parent="HelgaAircraft"]
 

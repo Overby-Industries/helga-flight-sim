@@ -52,6 +52,14 @@
 // with the airframe's frontal, planform and side areas (measured from the
 // model's silhouettes). Below 92 km nothing here changes.
 //
+// Entry. entry_trim (0..1) is set by the entry law (entry_law.gd) on a
+// return from orbit, and is 0 in all other flight. At 1 the flight computer
+// trims out the surfaces' moments (their forces act through the centre of
+// mass, and the entry law does the turning), and the lifting body the panels
+// leave out joins in: the surfaces total 240 m^2 of a 457 m^2 planform. Its
+// force is Newtonian, Cn = 2 sin^2(alpha), normal to the planform, which is
+// the usual hypersonic estimate for a flat underside.
+//
 // The force this node applied each physics frame is kept, with the frame
 // number, for HelgaGravity's 64-bit orbit integration, which needs every
 // force on the aircraft (gravity.h).
@@ -92,6 +100,8 @@ private:
     double planform_area_m2 = 456.8;
     double side_area_m2 = 132.3;
     double rarefied_reference_length_m = 10.0;
+    double entry_body_area_m2 = 216.8; // planform minus the surfaces' 240 m^2
+    double entry_trim = 0.0;           // 0..1, see the class comment
 
     // Whole-aircraft readings, refreshed once per physics frame for
     // HUD/debug/FSM guard-condition use -- distinct from each surface's
@@ -161,6 +171,11 @@ public:
     void set_side_area_m2(double v) { side_area_m2 = v; }
     double get_rarefied_reference_length_m() const { return rarefied_reference_length_m; }
     void set_rarefied_reference_length_m(double v) { rarefied_reference_length_m = v; }
+
+    double get_entry_trim() const { return entry_trim; }
+    void set_entry_trim(double v) { entry_trim = clamp_unit(v); }
+    double get_entry_body_area_m2() const { return entry_body_area_m2; }
+    void set_entry_body_area_m2(double v) { entry_body_area_m2 = v; }
 
     double get_airspeed() const { return airspeed; }
     double get_angle_of_attack_deg() const { return angle_of_attack_deg; }

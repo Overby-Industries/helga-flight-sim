@@ -201,6 +201,13 @@ it for reentry: the IL BATT line turns amber below that.
 
 To come home, turn retrograde and burn: once the periapsis is below 120 km
 and you're descending, the flight computer starts the reentry.
+Below 120 km the entry law takes over and holds Helga belly-first, about
+40 degrees nose up, to slow down high in the air (the HUD shows ENTRY with
+the angle of attack and bank). Pull or push the stick for more or less
+angle of attack, and roll to bank: the bank stays where you leave it. With
+wings level it skips off the air a few times and takes a long while; banking
+brings it down sooner. Below 1.2 km/s you have the aircraft back. Nothing
+steers you to the runway yet.
 
 To fly the jets, station keeping and the orbit's day and night without the
 climb, choose **Start in Orbit** on the main menu. Helga starts 300 km up

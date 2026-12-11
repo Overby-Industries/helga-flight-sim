@@ -288,7 +288,7 @@ static func _school() -> Array[Dictionary]:
 				func(f, _r): return f.periapsis_m < 100000.0),
 			_do("Cut the throttle", "Lever to idle, or hold S.", func(f, _r): return f.throttle < 0.02),
 			_read("The entry",
-				"Below 120 km the flight computer calls REENTRY and shows the corridor: HEAT against the shield's limit, and PROFILE against the planned descent angle. Too shallow skips out; too steep overheats."),
+				"Below 120 km the flight computer calls REENTRY and shows the corridor: HEAT against the shield's limit, and PROFILE against the planned descent angle. Too shallow skips out; too steep overheats. From orbit Helga holds itself belly-first: pull or push for angle of attack, roll to bank."),
 		],
 	})
 	return out

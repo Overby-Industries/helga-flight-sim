@@ -44,7 +44,8 @@ void HelgaReentrySystem::update_readings() {
     double steep_excess = std::max(0.0, get_heat_flux_ratio() - 1.0);
     double shallow_deficit = 0.0;
     // y is the altitude (the floating origin only ever shifts x and z).
-    if (airspeed > skip_out_airspeed_ms && body->get_global_position().y < shallow_check_altitude_m) {
+    const bool law_flying = aerodynamics->get_entry_trim() > 0.5;
+    if (!law_flying && airspeed > skip_out_airspeed_ms && body->get_global_position().y < shallow_check_altitude_m) {
         shallow_deficit = std::max(0.0, (shallow_angle_deg - flight_path_angle_deg) / shallow_angle_deg);
     }
     corridor_deviation = steep_excess + shallow_deficit;
@@ -90,7 +91,9 @@ void HelgaReentrySystem::evaluate_contingencies(double p_delta) {
     // riding out the thermal overload for the same reason as above.
     if (state != STATE_THERMAL_OVERLOAD) {
         bool low_enough = body->get_global_position().y < shallow_check_altitude_m;
-        bool shallow_now = low_enough && flight_path_angle_deg < shallow_angle_deg && airspeed > skip_out_airspeed_ms;
+        // The entry law's lifting glide is level on purpose (see the header).
+        bool law_flying = aerodynamics->get_entry_trim() > 0.5;
+        bool shallow_now = !law_flying && low_enough && flight_path_angle_deg < shallow_angle_deg && airspeed > skip_out_airspeed_ms;
         if (shallow_now) {
             shallow_excursion_seconds += p_delta;
         } else {

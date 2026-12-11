@@ -235,12 +235,35 @@ flight and reacts to it:
   climbing again while fast returns to ORBIT. Measured after: 36 minutes
   from the burn to 59 km with no warning, then thermal overload and FAULT
   at 54.6 km, which is the open item below.
-- **No survivable orbital-speed entry found.** From 110 km at 7.8 km/s a
-  scripted pilot either skips (FAULT) or reaches the heat limit near 60 km
-  while still above 7.7 km/s. So the entry mission starts at 55 km and
-  2.8 km/s. Options: more drag at high angle of attack (the pitch law
-  stops near 10 degrees, where the design calls for belly-first), a lower
-  heat flux coefficient, or a powered deceleration before the entry.
+- **No survivable orbital-speed entry (fixed 2026-12-11).** The pitch law
+  stops near 10 degrees angle of attack, where Helga glided so well that it
+  still had 7.7 km/s at 60 km and burned up. Chosen fix: more drag at high
+  angle of attack, flying belly-first (below).
+
+### The entry law (2026-12-11)
+
+- `entry_law.gd` engages in a reentry below 120 km while still faster than
+  3.5 km/s, so only a return from orbit gets it; ordinary flight and the
+  55 km entry mission are unchanged. It holds 40 degrees angle of attack
+  (stick: 28 to 52) and a bank about the flight path (roll stick, +/-90),
+  and stands the reaction jets down.
+- `HelgaAerodynamics.entry_trim` moves the surfaces' forces to the centre of
+  mass (the flight computer trims their moments) and adds the 217 m^2 of
+  lifting body the surface panels leave out, Newtonian Cn = 2 sin^2(alpha).
+  Lift over drag is about 1.2 at 40 degrees.
+- Simplification: the law's turning torque is not limited by dynamic
+  pressure and uses no propellant.
+- The shallow check is off while the law flies: its glide reaches 60 km
+  nearly level at about 1.7 km/s. The nose comes down between 2.5 and
+  1.3 km/s and the ordinary laws take back at 1.2 km/s, near 50 km.
+- Scripted returns from 300 km (periapsis 60 or 20 km; stick neutral, full
+  forward, or full back with 60 degrees of bank) all reached APPROACH at
+  3 km with no thermal or shallow warning: peak heat 11 to 14% of the limit,
+  peak about 3 g.
+- Still open: with wings level it skips several times and takes about 70
+  minutes from 120 km to 3 km; heating no longer threatens a return from
+  orbit, so "too steep overheats" only applies to steeper starts; and
+  nothing guides the entry back to the runway.
 
 ## Flight dynamics fidelity target
 

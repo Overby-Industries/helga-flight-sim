@@ -52,6 +52,10 @@
 // (2026-12-10). Above that altitude, climbing again while still fast is a
 // skip (or a burn back up) and returns to ORBIT. The heat check applies at
 // every altitude.
+//
+// Nor does the shallow check apply while the entry law is flying
+// (entry_law.gd, aerodynamics.h's entry_trim): its lifting glide reaches
+// 60 km nearly level at about 1,700 m/s, far too slow to skip out.
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/rigid_body3d.hpp>

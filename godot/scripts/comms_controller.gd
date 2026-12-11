@@ -336,6 +336,12 @@ func _on_final(state: int, world: Vector3) -> bool:
 			and absf(wrapf(track - HelgaNavigation.RUNWAY_HEADING_DEG, -180.0, 180.0)) < FINAL_HEADING_DEG
 
 func _on_state_changed(_previous_state: int, current_state: int) -> void:
+	# An entry that skips flips between ORBIT and REENTRY several times, and
+	# neither is news once the entry law (entry_law.gd) has the aircraft.
+	if current_state == HelgaFlightComputer.ORBIT or current_state == HelgaFlightComputer.REENTRY:
+		var entry_law := aircraft.get_node_or_null("EntryLaw") as HelgaEntryLaw
+		if entry_law != null and entry_law.engaged:
+			return
 	match current_state:
 		HelgaFlightComputer.TAXI:
 			# Moving off without having called: Ground clears Helga anyway.
